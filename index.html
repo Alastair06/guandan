@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F7F6F2">
+<!--PWA_HEAD_START-->
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
+<!--PWA_HEAD_END-->
+<title>掼蛋练习册</title>
+<!--STYLE_TAG-->
+<link rel="stylesheet" href="./styles/app.css">
+<!--/STYLE_TAG-->
+</head>
+<body>
+<div id="app">
+  <div id="sw-update-bar" class="sw-update-bar" role="alert">
+    <span>练习册已有新版本</span>
+    <button type="button" class="btn btn-outline btn-sm" onclick="App.applySwUpdate()">立即刷新生效</button>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="17" rx="2"/><path d="M16 7h2a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9"/></svg>
+      </div>
+      <h1 class="brand-title">掼蛋练习册</h1>
+    </div>
+
+    <nav class="top-tabs" aria-label="主导航">
+      <button type="button" class="top-tab active" data-tab="deal" onclick="App.switchTab('deal')">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="12" height="16" rx="2"/><path d="M16 7h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8"/></svg>
+        <span>理牌</span>
+      </button>
+      <button type="button" class="top-tab" data-tab="arena" onclick="App.switchTab('arena')">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>闯关</span>
+      </button>
+      <button type="button" class="top-tab" data-tab="guide" onclick="App.switchTab('guide')">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>教程</span>
+      </button>
+      <button type="button" class="top-tab" data-tab="ref" onclick="App.switchTab('ref')">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span>速查</span>
+      </button>
+      <button type="button" class="top-tab" data-tab="review" onclick="App.switchTab('review')">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <span>复盘</span>
+      </button>
+    </nav>
+
+    <button type="button" class="top-status-btn" id="hdr-progress-btn" onclick="App.switchTab('arena')" title="点击进入四阶闯关">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      <span id="hdr-progress-txt">0/60 题 · 0/10 关</span>
+    </button>
+  </header>
+
+  <main>
+    <section id="tab-deal" class="tab-panel active"></section>
+    <section id="tab-arena" class="tab-panel"></section>
+    <section id="tab-guide" class="tab-panel"></section>
+    <section id="tab-ref" class="tab-panel"></section>
+    <section id="tab-review" class="tab-panel"></section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="移动端主导航">
+    <button type="button" class="bnav-item active" data-tab="deal" onclick="App.switchTab('deal')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="12" height="16" rx="2"/><path d="M16 7h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8"/></svg>
+      <span>理牌</span>
+    </button>
+    <button type="button" class="bnav-item" data-tab="arena" onclick="App.switchTab('arena')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      <span>闯关</span>
+    </button>
+    <button type="button" class="bnav-item" data-tab="guide" onclick="App.switchTab('guide')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>教程</span>
+    </button>
+    <button type="button" class="bnav-item" data-tab="ref" onclick="App.switchTab('ref')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>速查</span>
+    </button>
+    <button type="button" class="bnav-item" data-tab="review" onclick="App.switchTab('review')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+      <span>复盘</span>
+    </button>
+  </nav>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!--APP_SCRIPTS-->
+<script type="module" src="./app/main.js"></script>
+<!--/APP_SCRIPTS-->
+</body>
+</html>
