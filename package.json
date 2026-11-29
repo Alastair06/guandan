@@ -1,0 +1,12 @@
+{
+  "name": "guandan-trainer",
+  "version": "5.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs",
+    "validate": "python3 scripts/validate_data.py",
+    "build:pages": "python3 scripts/build.py --target pages",
+    "build:all": "python3 scripts/build.py --target all"
+  }
+}
