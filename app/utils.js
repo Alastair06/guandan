@@ -28,6 +28,28 @@ export function showToast(msg, tone = "") {
   el._t = setTimeout(() => { el.className = ""; }, 2100);
 }
 
+/** 极轻 Web Audio 选牌点击音效（零外部音频文件，默认静音由开关控制）。 */
+let audioCtx = null;
+export function playTapSound(enabled, freq = 520) {
+  if (!enabled || typeof window === "undefined") return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.032);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.035);
+  } catch (e) {}
+}
+
 export function copyText(txt, btnEl, okLabel = "已复制") {
   const markDone = () => {
     showToast("已复制到剪贴板", "ok");
@@ -56,7 +78,7 @@ function fallbackCopyText(txt, onDone) {
   onDone();
 }
 
-export function renderCardHtml(tok, idx, levelRank, selected, disabled, clickExpr) {
+export function renderCardHtml(tok, idx, levelRank, selected, disabled, clickExpr, swipeScope = "deal") {
   const o = parseCard(tok, levelRank);
   const isRed = o.suit === "♥" || o.suit === "♦";
   const cls = ["pcard"];
@@ -70,13 +92,14 @@ export function renderCardHtml(tok, idx, levelRank, selected, disabled, clickExp
   if (disabled) cls.push("disabled");
 
   const safeClick = clickExpr || `App.toggleDealCard(${idx})`;
+  const dataAttrs = disabled ? "" : ` data-card-idx="${idx}" data-card-scope="${escapeHtml(swipeScope)}"`;
   if (tok === "大王") {
-    return `<button type="button" class="${cls.join(" ")}" onclick="${safeClick}"><span class="rank">大</span><span class="suit">王</span></button>`;
+    return `<button type="button" class="${cls.join(" ")}"${dataAttrs} onclick="${safeClick}"><span class="rank">大</span><span class="suit">王</span></button>`;
   }
   if (tok === "小王") {
-    return `<button type="button" class="${cls.join(" ")}" onclick="${safeClick}"><span class="rank">小</span><span class="suit">王</span></button>`;
+    return `<button type="button" class="${cls.join(" ")}"${dataAttrs} onclick="${safeClick}"><span class="rank">小</span><span class="suit">王</span></button>`;
   }
-  return `<button type="button" class="${cls.join(" ")}" onclick="${safeClick}">
+  return `<button type="button" class="${cls.join(" ")}"${dataAttrs} onclick="${safeClick}">
     ${o.isWild ? '<span class="wild-tag">配</span>' : ""}
     <span class="rank">${escapeHtml(o.rankStr)}</span><span class="suit">${escapeHtml(o.suit)}</span>
   </button>`;

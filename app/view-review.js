@@ -1,9 +1,12 @@
+import { RANKS, RANK_BASE, SUITS } from "../engine/cards.js";
 import { escapeHtml, localDateStr, showToast, copyText } from "./utils.js";
-import { saveState, clearAllStorage, importBackupJson } from "./store.js";
+import { saveState, clearAllStorage, importBackupJson, stripSecretsForExport } from "./store.js";
+import { syncWithGithubGist } from "./sync.js";
 import { BUNDLE_DATA } from "./bundle-data.js";
 
 let holdTimer = null;
 let holdStart = 0;
+let syncingNow = false;
 
 export function saveReviewEntry(ctx) {
   const level = (document.getElementById("rv-level")?.value || "").trim();
@@ -39,6 +42,8 @@ export function deleteReviewEntry(id, ctx) {
 
 export function dismissWrongQuestion(qid, ctx) {
   ctx.state.wrongBook = ctx.state.wrongBook.filter(id => id !== qid);
+  if (ctx.state.wrongStreaks) delete ctx.state.wrongStreaks[qid];
+  if (ctx.state.wrongDates) delete ctx.state.wrongDates[qid];
   saveState(ctx.state);
   showToast("已从错题本移除");
   renderReviewTab(ctx);
@@ -99,14 +104,128 @@ export function downloadReviewsMd(ctx) {
   showToast("已开始下载 Markdown 文件", "ok");
 }
 
+/** US-013：解析并严格校验用户录入的 27 张真实牌面。 */
+export function parseCustomHand27(rawText) {
+  const cleaned = String(rawText || "")
+    .replace(/[，,、；;|\n\t]+/g, " ")
+    .trim();
+  if (!cleaned) return { ok: false, error: "请粘贴 27 张手牌（空格分隔）" };
+  const rawTokens = cleaned.split(/\s+/);
+  const tokens = [];
+  const counts = {};
+
+  for (const raw of rawTokens) {
+    let tok = raw.trim();
+    if (tok === "大王" || tok === "小王") {
+      tokens.push(tok);
+    } else {
+      tok = tok.replace(/^黑桃|^S/i, "♠").replace(/^红桃|^红心|^H/i, "♥").replace(/^梅花|^草花|^C/i, "♣").replace(/^方片|^方块|^D/i, "♦");
+      const suit = tok.slice(0, 1);
+      const rank = tok.slice(1).toUpperCase().replace(/^T$/, "10");
+      if (!SUITS.includes(suit) || !RANKS.includes(rank)) {
+        return { ok: false, error: `无法识别牌面「${raw}」（格式示例：大王 小王 ♥8 ♠A ♣10）` };
+      }
+      tok = suit + rank;
+      tokens.push(tok);
+    }
+    counts[tok] = (counts[tok] || 0) + 1;
+    if (counts[tok] > 2) {
+      return { ok: false, error: `牌面「${tok}」出现超过 2 张，不符合两副扑克规则` };
+    }
+  }
+
+  if (tokens.length !== 27) {
+    return { ok: false, error: `当前识别出 ${tokens.length} 张牌，必须为完整 27 张` };
+  }
+  return { ok: true, tokens };
+}
+
+export function saveCustomHand(ctx) {
+  const title = (document.getElementById("ch-title")?.value || "").trim();
+  const levelRank = Number(document.getElementById("ch-level")?.value || 8);
+  const context = (document.getElementById("ch-context")?.value || "").trim();
+  const rawCards = document.getElementById("ch-cards")?.value || "";
+
+  const parsed = parseCustomHand27(rawCards);
+  if (!parsed.ok) {
+    showToast(parsed.error, "warn");
+    return;
+  }
+  const item = {
+    id: `U_${Date.now()}`,
+    title: title || `我的牌谱 #${(ctx.state.customHands?.length || 0) + 1}`,
+    tag: "个人牌谱",
+    levelRank,
+    context: context || "线下实战录入的 27 张真实牌面",
+    hand: parsed.tokens,
+    createdAt: localDateStr()
+  };
+  ctx.state.customHands = ctx.state.customHands || [];
+  ctx.state.customHands.unshift(item);
+  saveState(ctx.state);
+  showToast("已保存个人 27 张牌谱，可直接调起理牌", "ok");
+  renderReviewTab(ctx);
+}
+
+export function deleteCustomHand(id, ctx) {
+  ctx.state.customHands = (ctx.state.customHands || []).filter(x => x.id !== id);
+  saveState(ctx.state);
+  showToast("已删除该个人牌谱");
+  renderReviewTab(ctx);
+}
+
+export function saveSyncConfig(ctx) {
+  const token = (document.getElementById("sync-token")?.value || "").trim();
+  const gistId = (document.getElementById("sync-gist-id")?.value || "").trim();
+  ctx.state.syncConfig = {
+    token,
+    gistId,
+    lastSyncAt: ctx.state.syncConfig?.lastSyncAt || ""
+  };
+  saveState(ctx.state);
+  showToast(token ? "已保存同步配置（仅存于本机浏览器）" : "已清空云同步 Token", "ok");
+  renderReviewTab(ctx);
+}
+
+export async function runGistSync(ctx) {
+  if (syncingNow) return;
+  const tokenInp = document.getElementById("sync-token");
+  const gistInp = document.getElementById("sync-gist-id");
+  if (tokenInp && gistInp) {
+    ctx.state.syncConfig = {
+      token: tokenInp.value.trim(),
+      gistId: gistInp.value.trim(),
+      lastSyncAt: ctx.state.syncConfig?.lastSyncAt || ""
+    };
+  }
+  if (!ctx.state.syncConfig?.token) {
+    showToast("请先填写 GitHub Personal Access Token（需勾选 gist 权限）", "warn");
+    return;
+  }
+  syncingNow = true;
+  renderReviewTab(ctx);
+  try {
+    const merged = await syncWithGithubGist(ctx.state);
+    ctx.replaceState(merged);
+    saveState(merged);
+    ctx.updateHeader();
+    showToast("GitHub 私有 Gist 双向同步成功", "ok");
+  } catch (err) {
+    showToast(err?.message || "云同步失败，请检查网络或 Token", "warn");
+  } finally {
+    syncingNow = false;
+    renderReviewTab(ctx);
+  }
+}
+
 export function exportJsonBackup(btnEl, ctx) {
-  copyText(JSON.stringify(ctx.state), btnEl, "已复制 JSON");
+  copyText(JSON.stringify(stripSecretsForExport(ctx.state)), btnEl, "已复制 JSON");
 }
 
 export function restoreJsonBackup(ctx) {
   const raw = prompt("粘贴之前导出的 JSON 备份：");
   if (!raw) return;
-  const imported = importBackupJson(raw);
+  const imported = importBackupJson(raw, ctx.state.syncConfig);
   if (!imported) {
     showToast("备份格式无效，未改动现有数据", "warn");
     return;
@@ -144,11 +263,23 @@ export function cancelHoldReset() {
   if (fill) fill.style.width = "0%";
 }
 
+function daysSince(dateStr) {
+  if (!dateStr) return 0;
+  const t = Date.parse(dateStr);
+  if (Number.isNaN(t)) return 0;
+  return Math.floor((Date.now() - t) / 86400000);
+}
+
 export function renderReviewTab(ctx) {
   const quizzes = BUNDLE_DATA.quiz60;
+  const wrongDates = ctx.state.wrongDates || {};
+  const wrongStreaks = ctx.state.wrongStreaks || {};
+
+  // 3 天以上老错题优先置顶提醒
   const wrongItems = ctx.state.wrongBook
     .map(qid => quizzes.find(x => x.id === qid))
-    .filter(Boolean);
+    .filter(Boolean)
+    .sort((a, b) => daysSince(wrongDates[b.id]) - daysSince(wrongDates[a.id]));
 
   const wrongHtml = wrongItems.length === 0
     ? `<div class="empty-state">
@@ -156,16 +287,44 @@ export function renderReviewTab(ctx) {
         <div>当前暂无待消灭错题，继续保持稳健手感。</div>
         <button type="button" class="btn btn-outline btn-sm" style="margin-top:10px;" onclick="App.switchTab('arena')">去闯关刷题</button>
       </div>`
-    : wrongItems.map(q => `
+    : wrongItems.map(q => {
+        const ageDays = daysSince(wrongDates[q.id]);
+        const streak = wrongStreaks[q.id] || 0;
+        return `
       <div style="padding:12px 0;border-bottom:1px solid var(--paper-3);">
-        <div class="flex-between" style="margin-bottom:5px;">
-          <strong style="font-size:16px;">${escapeHtml(q.id)} · ${escapeHtml(q.title)}</strong>
+        <div class="flex-between" style="margin-bottom:5px;flex-wrap:wrap;gap:6px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="font-size:16px;">${escapeHtml(q.id)} · ${escapeHtml(q.title)}</strong>
+            ${ageDays >= 3 ? `<span class="tag tag-red">${ageDays} 天前老错题 · 优先巩固</span>` : ""}
+            ${streak === 1 ? `<span class="tag tag-amber">已答对 1/2 次</span>` : ""}
+          </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn btn-primary btn-sm" onclick="App.practiceWrongQuiz('${escapeHtml(q.id)}')">重练本题</button>
             <button type="button" class="btn btn-soft btn-sm" onclick="App.dismissWrongQuestion('${escapeHtml(q.id)}')">移出</button>
           </div>
         </div>
         <div style="font-size:14px;color:var(--paper-9);">${escapeHtml(q.motto)}</div>
+      </div>
+    `;
+      }).join("");
+
+  const customHands = ctx.state.customHands || [];
+  const levelOpts = RANKS.map(r => `<option value="${RANK_BASE[r]}" ${r === "8" ? "selected" : ""}>打 ${r}</option>`).join("");
+  const customHandsHtml = customHands.length === 0
+    ? `<p class="page-sub" style="margin-top:10px;">暂无录入的个人牌谱。录入后将自动出现在「理牌 ➔ 精选牌谱」顶部，支持最优求解器对照。</p>`
+    : customHands.map(h => `
+      <div style="padding:10px 0;border-bottom:1px solid var(--paper-3);">
+        <div class="flex-between" style="gap:8px;flex-wrap:wrap;">
+          <div>
+            <strong style="font-size:15px;">${escapeHtml(h.title)}</strong>
+            <span class="tag tag-amber" style="margin-left:6px;">打 ${escapeHtml(RANKS[h.levelRank - 2] || String(h.levelRank))}</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="App.openCustomHand('${escapeHtml(h.id)}')">去理牌重练</button>
+            <button type="button" class="btn btn-danger-soft btn-sm" onclick="App.deleteCustomHand('${escapeHtml(h.id)}')">删</button>
+          </div>
+        </div>
+        <div style="font-size:13px;color:var(--paper-9);margin-top:4px;">${escapeHtml(h.context)}</div>
       </div>
     `).join("");
 
@@ -190,9 +349,11 @@ export function renderReviewTab(ctx) {
       </div>
     `).join("");
 
+  const sc = ctx.state.syncConfig || {};
+
   document.getElementById("tab-review").innerHTML = `
     <div class="page-head">
-      <div><h2>错题归档及实战复盘</h2><p class="page-sub">自动汇集闯关错题与线下 1 分钟复盘流水，支持导出 5 列避坑表格</p></div>
+      <div><h2>错题归档、个人牌谱及云同步</h2><p class="page-sub">连续答对 2 次自动销号错题，支持录入真实 27 张牌谱与 GitHub 私有 Gist 双端同步</p></div>
     </div>
     <div class="split-grid review-grid">
       <div class="split-side">
@@ -228,8 +389,35 @@ export function renderReviewTab(ctx) {
         </div>
 
         <div class="card">
+          <div class="card-title"><span>录入个人 27 张牌谱（US-013）</span><span class="tag tag-blue">${customHands.length} 副</span></div>
+          <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:8px;">
+            <div class="field"><label for="ch-title">牌谱名称</label><input id="ch-title" type="text" placeholder="例：周五出差局双配起手"></div>
+            <div class="field"><label for="ch-level">本局打几</label><select id="ch-level">${levelOpts}</select></div>
+          </div>
+          <div class="field"><label for="ch-context">局势备注（可选）</label><input id="ch-context" type="text" placeholder="例：我方落后，首出权"></div>
+          <div class="field">
+            <label for="ch-cards">27 张手牌（空格分隔，支持 ♠♥♣♦ 或 S/H/C/D 前缀）</label>
+            <textarea id="ch-cards" placeholder="例：大王 小王 ♥8 ♠A ♣A ♠K ♥K ♦K ♣K ♠Q ♥Q ♠J ♠10 ♥10 ♠9 ♣9 ♦7 ♣7 ♥7 ♥6 ♦6 ♠5 ♣5 ♦4 ♣4 ♠3 ♥3"></textarea>
+          </div>
+          <button type="button" class="btn btn-outline btn-block" onclick="App.saveCustomHand()">校验并存入我的牌谱</button>
+          <div style="margin-top:8px;">${customHandsHtml}</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>GitHub 私有 Gist 双端云同步</span><span class="tag ${sc.token ? "tag-green" : ""}">${sc.token ? "已配置" : "纯离线"}</span></div>
+          <p class="page-sub" style="margin-bottom:10px;">仅填写带 <code>gist</code> 权限的 Personal Access Token 即可跨设备合并进度与复盘；留空则零网络请求。</p>
+          <div class="field"><label for="sync-token">GitHub Token（仅存本机，导出备份自动脱敏）</label><input id="sync-token" type="password" value="${escapeHtml(sc.token || "")}" placeholder="ghp_xxxxxxxxxxxx"></div>
+          <div class="field"><label for="sync-gist-id">私有 Gist ID（首次留空自动创建，换设备时填入同一 ID）</label><input id="sync-gist-id" type="text" value="${escapeHtml(sc.gistId || "")}" placeholder="首次同步自动生成"></div>
+          ${sc.lastSyncAt ? `<p class="page-sub" style="margin-bottom:10px;">上次同步：${escapeHtml(sc.lastSyncAt)}</p>` : ""}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" ${syncingNow ? "disabled" : ""} onclick="App.runGistSync()">${syncingNow ? "同步中..." : "立即双向同步"}</button>
+            <button type="button" class="btn btn-soft btn-sm" onclick="App.saveSyncConfig()">仅保存配置</button>
+          </div>
+        </div>
+
+        <div class="card">
           <div class="card-title">本地数据备份</div>
-          <p class="page-sub" style="margin-bottom:12px;">全部进度、错题与复盘仅存于本地浏览器，支持随时迁移备份。</p>
+          <p class="page-sub" style="margin-bottom:12px;">支持随时导出 5 列表格、Markdown 笔记或 JSON 备份（自动剔除 Token）。</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn btn-outline btn-sm" onclick="App.copyReviewsTableMd(this)">复制 5 列 Markdown 表</button>
             <button type="button" class="btn btn-soft btn-sm" onclick="App.downloadReviewsMd()">下载 .md 文件</button>
@@ -238,8 +426,8 @@ export function renderReviewTab(ctx) {
             <button type="button" class="btn btn-danger-soft btn-sm hold-btn"
               onpointerdown="App.startHoldReset()" onpointerup="App.cancelHoldReset()"
               onpointerleave="App.cancelHoldReset()" onpointercancel="App.cancelHoldReset()">
-              <span class="hold-fill" id="hold-reset-fill"></span>
-              <span style="position:relative;z-index:1;">长按 1 秒清空记录</span>
+              <span id="hold-reset-fill" class="hold-fill"></span>
+              <span class="hold-label">长按 1 秒清空全部数据</span>
             </button>
           </div>
         </div>
@@ -247,11 +435,11 @@ export function renderReviewTab(ctx) {
 
       <div class="split-side">
         <div class="card">
-          <div class="card-title"><span>刷题错题本</span><span class="tag tag-red">${wrongItems.length} 题待消灭</span></div>
+          <div class="card-title"><span>待巩固错题本（连续答对 2 次销号）</span><span class="tag ${wrongItems.length ? "tag-red" : "tag-green"}">${wrongItems.length} 题</span></div>
           ${wrongHtml}
         </div>
         <div class="card">
-          <div class="card-title"><span>个人复盘流水</span><span class="tag">${ctx.state.reviews.length} 条</span></div>
+          <div class="card-title"><span>我的实战复盘流水</span><span class="tag">${ctx.state.reviews.length} 条</span></div>
           ${reviewsHtml}
         </div>
       </div>

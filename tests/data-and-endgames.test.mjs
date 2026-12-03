@@ -13,7 +13,7 @@ const dataDir = path.resolve(__dirname, "../data");
 
 const classic27 = JSON.parse(fs.readFileSync(path.join(dataDir, "classic-27.json"), "utf8"));
 const quiz60 = JSON.parse(fs.readFileSync(path.join(dataDir, "quiz-60.json"), "utf8"));
-const endgame10 = JSON.parse(fs.readFileSync(path.join(dataDir, "endgame-10.json"), "utf8"));
+const endgame20 = JSON.parse(fs.readFileSync(path.join(dataDir, "endgame-20.json"), "utf8"));
 
 test("All 20 classic-27 hands analyze cleanly and key combos are valid", () => {
   assert.equal(classic27.length, 20);
@@ -44,17 +44,17 @@ test("All 60 quizzes have valid hands and balanced answer distribution", () => {
   }
 });
 
-test("All 10 endgame levels produce legal moves and P1 enforces racing law", () => {
-  assert.equal(endgame10.length, 10);
-  for (const lv of endgame10) {
+test("All 20 endgame levels produce legal moves, P1 racing law and P20 wildcard SF work", () => {
+  assert.equal(endgame20.length, 20);
+  for (const lv of endgame20) {
     const prevCombo = lv.lastPlay ? parseCombo(lv.lastPlay.cards, lv.levelRank) : null;
     const moves = generateMoves(lv.hands[lv.turn], prevCombo, lv.levelRank);
     assert.ok(moves.length > 0, `${lv.id} must have at least one legal move for turn seat`);
   }
 
   // 验证 P1 必胜路径：先出 ♠A -> 下家出小王 -> 我方大王 -> ♦7 赢
-  const p1 = structuredClone(endgame10.find(x => x.id === "P1"));
-  const game = { levelRank: p1.levelRank, hands: p1.hands, lastPlay: null };
+  const p1 = structuredClone(endgame20.find(x => x.id === "P1"));
+  const game = { levelRank: p1.levelRank, hands: p1.hands, lastPlay: null, winType: p1.winType };
   const playA = parseCombo(["♠A"], game.levelRank);
   game.hands[0] = ["大王", "♦7"];
   game.lastPlay = { seat: 0, combo: playA };
@@ -62,4 +62,11 @@ test("All 10 endgame levels produce legal moves and P1 enforces racing law", () 
   assert.deepEqual(ai1.tokens, ["小王"], "P1 seat 1 must answer ♠A with 小王");
   const playBig = parseCombo(["大王"], game.levelRank);
   assert.equal(canBeat(playBig, ai1.combo), true, "大王 beats 小王");
+
+  // 验证 P20 红桃 8 逢人配同花顺反压 5 炸
+  const p20 = structuredClone(endgame20.find(x => x.id === "P20"));
+  const sfMove = parseCombo(["♥8", "♠9", "♠10", "♠J", "♠Q"], p20.levelRank);
+  const bomb5 = parseCombo(p20.lastPlay.cards, p20.levelRank);
+  assert.equal(sfMove.type, "straightflush");
+  assert.equal(canBeat(sfMove, bomb5), true);
 });

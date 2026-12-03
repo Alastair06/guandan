@@ -45,6 +45,7 @@ BUNDLE_JS_ORDER = [
     "engine/endgame-ai.js",
     "app/utils.js",
     "app/store.js",
+    "app/sync.js",
     "app/bundle-data.js",
     "app/view-deal.js",
     "app/view-arena.js",
@@ -224,7 +225,8 @@ def md_to_html(md_text: str) -> tuple[str, str]:
 def build_bundle_js() -> str:
     classic = json.loads((DATA_DIR / "classic-27.json").read_text(encoding="utf-8"))
     quiz = json.loads((DATA_DIR / "quiz-60.json").read_text(encoding="utf-8"))
-    endgame = json.loads((DATA_DIR / "endgame-10.json").read_text(encoding="utf-8"))
+    eg_file = DATA_DIR / "endgame-20.json" if (DATA_DIR / "endgame-20.json").exists() else DATA_DIR / "endgame-10.json"
+    endgame = json.loads(eg_file.read_text(encoding="utf-8"))
     ref = json.loads((DATA_DIR / "reference.json").read_text(encoding="utf-8"))
 
     guides_cache_path = DATA_DIR / "guides.json"
@@ -253,6 +255,7 @@ def build_bundle_js() -> str:
         "classic27": classic,
         "quiz60": quiz,
         "endgame10": endgame,
+        "endgame20": endgame,
         "reference": ref,
         "guides": guides,
     }

@@ -1,5 +1,6 @@
-import { showToast } from "./utils.js";
+import { showToast, playTapSound, escapeHtml } from "./utils.js";
 import { loadState, saveState } from "./store.js";
+import { BUNDLE_DATA } from "./bundle-data.js";
 import {
   stopDealTimer,
   resumeDealTimerIfActive,
@@ -7,6 +8,7 @@ import {
   initDealRandom,
   getDealState,
   getClassicIdx,
+  openCustomHand,
   toggleDealTimer,
   toggleDealSort,
   toggleDealCard,
@@ -37,7 +39,7 @@ import {
   passPlayEndgame,
   renderArenaTab
 } from "./view-arena.js";
-import { setActiveGuide, toggleGuideRead, renderGuideTab } from "./view-guide.js";
+import { setActiveGuide, setGuideSearch, toggleGuideRead, renderGuideTab } from "./view-guide.js";
 import {
   setRefSub,
   setEndgameN,
@@ -58,6 +60,10 @@ import {
   copyAiReviewPrompt,
   copyReviewsTableMd,
   downloadReviewsMd,
+  saveCustomHand,
+  deleteCustomHand,
+  saveSyncConfig,
+  runGistSync,
   exportJsonBackup,
   restoreJsonBackup,
   startHoldReset,
@@ -68,6 +74,44 @@ import {
 let appState = loadState();
 let waitingWorker = null;
 
+// 一键「赛前 15 分钟热身流」状态（内存态）
+const WARMUP_STEPS = [
+  { label: "第 1/5 步：第 1 副 60 秒起手理牌", action: () => { appState.uiPrefs.dealMode = "sort"; initDealRandom(8, ctx); switchTab("deal"); } },
+  { label: "第 2/5 步：第 2 副 60 秒起手理牌", action: () => { appState.uiPrefs.dealMode = "sort"; initDealRandom(null, ctx); switchTab("deal"); } },
+  { label: "第 3/5 步：1 副受贡还贡练习", action: () => { appState.uiPrefs.dealMode = "tribute"; initDealRandom(null, ctx); switchTab("deal"); } },
+  { label: "第 4/5 步：巩固 1 道错题或高频题", action: () => {
+    const qid = appState.wrongBook[0] || BUNDLE_DATA.quiz60[Math.floor(Math.random() * BUNDLE_DATA.quiz60.length)].id;
+    switchTab("arena");
+    practiceWrongQuiz(qid, ctx);
+  } },
+  { label: "第 5/5 步：速览赛前清单与核心口诀", action: () => { switchTab("ref"); setRefSub("sop", ctx); } }
+];
+let warmupIdx = -1;
+
+function renderWarmupBar() {
+  let bar = document.getElementById("warmup-flow-bar");
+  const mainEl = document.querySelector("main") || document.body;
+  if (warmupIdx < 0) {
+    if (bar) bar.remove();
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "warmup-flow-bar";
+    bar.style.cssText = "background:var(--blue-2);border:1px solid var(--blue-6);border-radius:10px;padding:10px 14px;margin:0 auto 12px;max-width:1280px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
+    mainEl.prepend(bar);
+  }
+  const cur = WARMUP_STEPS[warmupIdx];
+  const isLast = warmupIdx === WARMUP_STEPS.length - 1;
+  bar.innerHTML = `
+    <div style="font-size:14px;font-weight:700;color:var(--blue-11);">赛前 15 分钟热身流 · ${escapeHtml(cur.label)}</div>
+    <div style="display:flex;gap:8px;">
+      <button type="button" class="btn btn-primary btn-sm" onclick="App.nextWarmupStep()">${isLast ? "完成热身" : "下一步"}</button>
+      <button type="button" class="btn btn-soft btn-sm" onclick="App.exitWarmupFlow()">结束</button>
+    </div>
+  `;
+}
+
 const ctx = {
   get state() { return appState; },
   replaceState(nextState) { appState = nextState; },
@@ -76,8 +120,9 @@ const ctx = {
   updateHeader() {
     const solved = Object.values(appState.quizAnswers).filter(a => a && a.correct).length;
     const cleared = appState.clearedLevels.length;
+    const totalLevels = (BUNDLE_DATA.endgame20 || BUNDLE_DATA.endgame10 || []).length;
     const el = document.getElementById("hdr-progress-txt");
-    if (el) el.textContent = `${solved}/60 题 · ${cleared}/10 关`;
+    if (el) el.textContent = `${solved}/60 题 · ${cleared}/${totalLevels} 关`;
   }
 };
 
@@ -101,12 +146,42 @@ function switchTab(tab) {
   else if (tab === "ref") renderRefTab(ctx);
   else if (tab === "review") renderReviewTab(ctx);
 
+  renderWarmupBar();
   ctx.updateHeader();
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 const App = {
   switchTab,
+  toggleSound() {
+    appState.uiPrefs.soundOn = !appState.uiPrefs.soundOn;
+    saveState(appState);
+    playTapSound(appState.uiPrefs.soundOn, 600);
+    showToast(appState.uiPrefs.soundOn ? "已开启选牌轻音效" : "已静音");
+    if (ctx.activeTab === "deal") renderDealTab(ctx);
+  },
+  startWarmupFlow() {
+    warmupIdx = 0;
+    WARMUP_STEPS[0].action();
+    renderWarmupBar();
+    showToast("已开启赛前 15 分钟热身流", "ok");
+  },
+  nextWarmupStep() {
+    if (warmupIdx < 0) return;
+    if (warmupIdx >= WARMUP_STEPS.length - 1) {
+      warmupIdx = -1;
+      renderWarmupBar();
+      showToast("15 分钟赛前热身已完成，祝牌运顺手！", "ok");
+      return;
+    }
+    warmupIdx++;
+    WARMUP_STEPS[warmupIdx].action();
+    renderWarmupBar();
+  },
+  exitWarmupFlow() {
+    warmupIdx = -1;
+    renderWarmupBar();
+  },
   setDealMode(m) {
     appState.uiPrefs.dealMode = m;
     saveState(appState);
@@ -129,6 +204,12 @@ const App = {
   loadClassicPuzzle(idx) {
     initDealClassic(idx, ctx);
     renderDealTab(ctx);
+  },
+  openCustomHand(hid) {
+    appState.uiPrefs.dealMode = "classic";
+    saveState(appState);
+    openCustomHand(hid, ctx);
+    switchTab("deal");
   },
   toggleDealTimer: () => toggleDealTimer(ctx),
   toggleDealSort: () => toggleDealSort(ctx),
@@ -163,7 +244,17 @@ const App = {
   passPlayEndgame: () => passPlayEndgame(ctx),
 
   setActiveGuide: (id) => setActiveGuide(id, ctx),
+  setGuideSearch: (q) => setGuideSearch(q, ctx),
   toggleGuideRead: (id) => toggleGuideRead(id, ctx),
+  jumpToEndgameRef: (n) => {
+    switchTab("ref");
+    setRefSub("endgame", ctx);
+    setEndgameN(n, ctx);
+  },
+  jumpToRefSub: (sub) => {
+    switchTab("ref");
+    setRefSub(sub, ctx);
+  },
 
   setRefSub: (sub) => setRefSub(sub, ctx),
   setEndgameN: (n) => setEndgameN(n, ctx),
@@ -182,6 +273,10 @@ const App = {
   copyAiReviewPrompt: (id, btn) => copyAiReviewPrompt(id, btn, ctx),
   copyReviewsTableMd: (btn) => copyReviewsTableMd(btn, ctx),
   downloadReviewsMd: () => downloadReviewsMd(ctx),
+  saveCustomHand: () => saveCustomHand(ctx),
+  deleteCustomHand: (id) => deleteCustomHand(id, ctx),
+  saveSyncConfig: () => saveSyncConfig(ctx),
+  runGistSync: () => runGistSync(ctx),
   exportJsonBackup: (btn) => exportJsonBackup(btn, ctx),
   restoreJsonBackup: () => restoreJsonBackup(ctx),
   startHoldReset: () => startHoldReset(ctx),
@@ -197,6 +292,72 @@ const App = {
 };
 
 window.App = App;
+
+// 手机/桌面通用滑动连选（Swipe Select）：在手牌区按住横向拖过扑克牌批量选中/取消
+let swipeActive = false;
+let swipeMoved = false;
+let swipeTargetState = true;
+let swipeScope = "";
+let swipeSeen = new Set();
+
+function applySwipeToCard(cardEl) {
+  if (!cardEl || !cardEl.dataset || cardEl.dataset.cardIdx === undefined) return;
+  const idx = Number(cardEl.dataset.cardIdx);
+  const scope = cardEl.dataset.cardScope || "deal";
+  if (scope !== swipeScope || swipeSeen.has(idx)) return;
+  swipeSeen.add(idx);
+  if (scope === "deal") toggleDealCard(idx, ctx, swipeTargetState);
+  else if (scope === "arena") togglePlayCard(idx, ctx, swipeTargetState);
+}
+
+document.addEventListener("pointerdown", (e) => {
+  const card = e.target?.closest?.(".pcard[data-card-idx]");
+  if (!card) return;
+  if (ctx.activeTab === "deal" && ctx.dealMode === "tribute") return;
+  swipeActive = true;
+  swipeMoved = false;
+  swipeScope = card.dataset.cardScope || "deal";
+  swipeTargetState = !card.classList.contains("selected");
+  swipeSeen = new Set([Number(card.dataset.cardIdx)]);
+});
+
+document.addEventListener("pointermove", (e) => {
+  if (!swipeActive) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const card = el?.closest?.(".pcard[data-card-idx]");
+  if (!card) return;
+  const idx = Number(card.dataset.cardIdx);
+  if (!swipeSeen.has(idx)) {
+    if (!swipeMoved) {
+      swipeMoved = true;
+      // 同时应用到起手那张牌
+      const firstIdx = Array.from(swipeSeen)[0];
+      if (swipeScope === "deal") toggleDealCard(firstIdx, ctx, swipeTargetState);
+      else if (swipeScope === "arena") togglePlayCard(firstIdx, ctx, swipeTargetState);
+    }
+    applySwipeToCard(card);
+  }
+});
+
+document.addEventListener("pointerup", () => {
+  if (swipeActive && swipeMoved) {
+    // 阻断紧随其后的 click，防止把最后一张牌二次翻转
+    const blockClick = (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+    };
+    document.addEventListener("click", blockClick, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener("click", blockClick, { capture: true }), 60);
+  }
+  swipeActive = false;
+  swipeMoved = false;
+  swipeSeen.clear();
+});
+document.addEventListener("pointercancel", () => {
+  swipeActive = false;
+  swipeMoved = false;
+  swipeSeen.clear();
+});
 
 // 桌面快捷键绑定（理牌页专属，输入框聚焦时自动让路）
 document.addEventListener("keydown", (e) => {

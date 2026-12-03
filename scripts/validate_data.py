@@ -140,10 +140,13 @@ def main():
             errors.append(f"[quiz.{qid}] correct={q['correct']} 不在 options 中")
         check_text_hygiene(json.dumps(q, ensure_ascii=False), f"quiz.{qid}", errors)
 
-    # 4. 校验 endgame-10.json
-    endgames = json.loads((DATA_DIR / "endgame-10.json").read_text(encoding="utf-8"))
-    if len(endgames) != 10:
-        errors.append(f"endgame-10.json 数量应为 10，当前为 {len(endgames)}")
+    # 4. 校验 endgame-20.json（同时兼容旧文件名）
+    eg_path = DATA_DIR / "endgame-20.json"
+    if not eg_path.exists():
+        eg_path = DATA_DIR / "endgame-10.json"
+    endgames = json.loads(eg_path.read_text(encoding="utf-8"))
+    if len(endgames) != 20:
+        errors.append(f"{eg_path.name} 数量应为 20，当前为 {len(endgames)}")
 
     for lv in endgames:
         lid = lv["id"]

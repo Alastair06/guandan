@@ -162,8 +162,17 @@ export function renderRefTab(ctx) {
 
     document.getElementById("tab-ref").innerHTML = `
       <div class="page-head">
-        <div><h2>赛前热身清单</h2><p class="page-sub">支持勾选热身进度，并随时增删改个人专属牌桌口诀</p></div>
+        <div><h2>赛前热身清单</h2><p class="page-sub">支持一键连贯热身流与个人口诀增删改</p></div>
         ${seg}
+      </div>
+      <div class="card" style="margin-bottom:14px;">
+        <div class="flex-between" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <strong style="font-size:16px;">一键赛前 15 分钟热身流</strong>
+            <p class="page-sub" style="margin-top:2px;">自动串联：2 副 60 秒理牌 ➔ 1 副受贡还贡 ➔ 3 道错题巩固 ➔ 热身清单</p>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="App.startWarmupFlow()">立即开始热身流</button>
+        </div>
       </div>
       <div class="split-grid">
         <div class="card">

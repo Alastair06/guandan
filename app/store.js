@@ -11,15 +11,24 @@ export function createDefaultState() {
     readGuides: [],
     sopChecks: {},
     customMottos: [],
+    customHands: [],
     quizAnswers: {},
     wrongBook: [],
+    wrongStreaks: {},
+    wrongDates: {},
     clearedLevels: [],
     reviews: [],
+    syncConfig: {
+      token: "",
+      gistId: "",
+      lastSyncAt: ""
+    },
     uiPrefs: {
       activeTab: "deal",
       dealMode: "sort",
       lastStage: 1,
-      lastQid: "1-1"
+      lastQid: "1-1",
+      soundOn: false
     }
   };
 }
@@ -40,6 +49,24 @@ function normalizeCustomMottos(raw) {
     }
     return null;
   }).filter(x => x && x.text.trim());
+}
+
+function normalizeCustomHands(raw) {
+  if (!Array.isArray(raw)) return [];
+  const today = localDateStr();
+  return raw.map((item, idx) => {
+    if (!item || typeof item !== "object" || !Array.isArray(item.hand) || item.hand.length !== 27) return null;
+    const lv = Number(item.levelRank);
+    return {
+      id: String(item.id || `U${idx + 1}_${Date.now()}`),
+      title: String(item.title || `我的牌谱 ${idx + 1}`).trim(),
+      tag: "个人牌谱",
+      levelRank: lv >= 2 && lv <= 14 ? lv : 8,
+      context: String(item.context || "线下实战录入的 27 张真实牌面").trim(),
+      hand: item.hand.map(String),
+      createdAt: String(item.createdAt || today)
+    };
+  }).filter(Boolean);
 }
 
 function normalizeReviews(raw) {
@@ -77,7 +104,6 @@ export function loadState() {
       return sanitizeStateObject(v5Raw, base);
     }
 
-    // 首次升级自动迁移练习册 v4/v3 与随身教练 v2/v1 资产
     const wbRaw = safeJsonParse(localStorage.getItem("guandan_workbook_v4")) || safeJsonParse(localStorage.getItem("guandan_workbook_v3"));
     const coachRaw = safeJsonParse(localStorage.getItem("guandan_coach_v2")) || safeJsonParse(localStorage.getItem("guandan_coach_v1"));
 
@@ -95,15 +121,18 @@ export function loadState() {
 
     if (coachRaw) {
       if (coachRaw.answers && typeof coachRaw.answers === "object") {
+        const today = localDateStr();
         Object.entries(coachRaw.answers).forEach(([qid, ans]) => {
           if (ans && typeof ans === "object") {
             base.quizAnswers[qid] = {
               chosenOrig: String(ans.chosenOrig || "A"),
               correct: Boolean(ans.correct),
-              updatedAt: localDateStr()
+              updatedAt: today
             };
             if (!ans.correct && !base.wrongBook.includes(qid)) {
               base.wrongBook.push(qid);
+              base.wrongDates[qid] = today;
+              base.wrongStreaks[qid] = 0;
             }
           }
         });
@@ -133,6 +162,7 @@ export function sanitizeStateObject(parsed, fallbackBase = createDefaultState())
     next.sopChecks = Object.fromEntries(Object.entries(parsed.sopChecks).map(([k, v]) => [String(k), Boolean(v)]));
   }
   next.customMottos = normalizeCustomMottos(parsed.customMottos);
+  next.customHands = normalizeCustomHands(parsed.customHands);
   next.reviews = normalizeReviews(parsed.reviews);
 
   if (parsed.quizAnswers && typeof parsed.quizAnswers === "object" && !Array.isArray(parsed.quizAnswers)) {
@@ -147,13 +177,30 @@ export function sanitizeStateObject(parsed, fallbackBase = createDefaultState())
     });
   }
   if (Array.isArray(parsed.wrongBook)) next.wrongBook = Array.from(new Set(parsed.wrongBook.map(String)));
+  if (parsed.wrongStreaks && typeof parsed.wrongStreaks === "object" && !Array.isArray(parsed.wrongStreaks)) {
+    Object.entries(parsed.wrongStreaks).forEach(([k, v]) => {
+      next.wrongStreaks[String(k)] = Math.max(0, Math.floor(Number(v) || 0));
+    });
+  }
+  if (parsed.wrongDates && typeof parsed.wrongDates === "object" && !Array.isArray(parsed.wrongDates)) {
+    Object.entries(parsed.wrongDates).forEach(([k, v]) => {
+      next.wrongDates[String(k)] = String(v || localDateStr());
+    });
+  }
   if (Array.isArray(parsed.clearedLevels)) next.clearedLevels = Array.from(new Set(parsed.clearedLevels.map(String)));
+
+  if (parsed.syncConfig && typeof parsed.syncConfig === "object") {
+    if (typeof parsed.syncConfig.token === "string") next.syncConfig.token = parsed.syncConfig.token.trim();
+    if (typeof parsed.syncConfig.gistId === "string") next.syncConfig.gistId = parsed.syncConfig.gistId.trim();
+    if (typeof parsed.syncConfig.lastSyncAt === "string") next.syncConfig.lastSyncAt = parsed.syncConfig.lastSyncAt;
+  }
 
   if (parsed.uiPrefs && typeof parsed.uiPrefs === "object") {
     if (typeof parsed.uiPrefs.activeTab === "string") next.uiPrefs.activeTab = parsed.uiPrefs.activeTab;
     if (typeof parsed.uiPrefs.dealMode === "string") next.uiPrefs.dealMode = parsed.uiPrefs.dealMode;
     if (typeof parsed.uiPrefs.lastStage === "number") next.uiPrefs.lastStage = parsed.uiPrefs.lastStage;
     if (typeof parsed.uiPrefs.lastQid === "string") next.uiPrefs.lastQid = parsed.uiPrefs.lastQid;
+    if (typeof parsed.uiPrefs.soundOn === "boolean") next.uiPrefs.soundOn = parsed.uiPrefs.soundOn;
   }
   return next;
 }
@@ -162,6 +209,15 @@ export function saveState(stateObj) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stateObj));
   } catch (e) {}
+}
+
+/** 导出脱敏后的状态对象（绝不泄露 GitHub Token）。 */
+export function stripSecretsForExport(stateObj) {
+  const clone = structuredClone(stateObj);
+  if (clone.syncConfig) {
+    clone.syncConfig = { token: "", gistId: clone.syncConfig.gistId || "", lastSyncAt: clone.syncConfig.lastSyncAt || "" };
+  }
+  return clone;
 }
 
 /** 彻底清空新版及全部历史版本存储键，避免旧版缓存回退复活。 */
@@ -173,8 +229,12 @@ export function clearAllStorage() {
   return createDefaultState();
 }
 
-export function importBackupJson(rawText) {
+export function importBackupJson(rawText, preserveSyncConfig = null) {
   const parsed = safeJsonParse(rawText);
   if (!parsed) return null;
-  return sanitizeStateObject(parsed, createDefaultState());
+  const clean = sanitizeStateObject(parsed, createDefaultState());
+  if (preserveSyncConfig && !clean.syncConfig.token) {
+    clean.syncConfig = { ...preserveSyncConfig };
+  }
+  return clean;
 }

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildDeck108, parseCard, sortCards } from "../engine/cards.js";
 import { parseCombo, canBeat } from "../engine/combos.js";
-import { analyzeHand27 } from "../engine/analyzer.js";
+import { analyzeHand27, solveOptimalHand27, compareUserPlan } from "../engine/analyzer.js";
 import {
   isLegalTributeReturn,
   buildTributeReceivePool,
@@ -126,6 +126,40 @@ test("Endgame move generation supports wildcards and AI wins trivial spots", () 
   };
   const aiPick = chooseAiMove(1, aiGame);
   assert.deepEqual(aiPick.tokens, ["小王"]);
+});
+
+test("27-card optimal solver uses wildcards for straight flush and compares user plans", () => {
+  const k01 = [
+    "大王", "♥8", "♠A", "♣A", "♠K", "♥K", "♦K", "♣K", "♠Q", "♥Q",
+    "♠J", "♠10", "♥10", "♠9", "♣9", "♦7", "♣7", "♥7", "♥6", "♦6",
+    "♠5", "♣5", "♦4", "♣4", "♠3", "♥3", "♦3"
+  ];
+  const plan = solveOptimalHand27(k01, 8);
+  const totalOut = plan.groups.reduce((s, g) => s + g.tokens.length, 0);
+  assert.equal(totalOut, 27, "Solver must account for all 27 cards");
+  assert.ok(plan.groups.some(g => g.type === "straightflush" && g.usesWild), "Solver must use ♥8 to build straight flush");
+  const cmp = compareUserPlan(
+    k01.map(t => ({ tokens: [t], label: "单张", tier: 0 })),
+    [],
+    plan,
+    8
+  );
+  assert.equal(cmp.complete, true);
+  assert.ok(cmp.handDelta > 0);
+  assert.ok(cmp.insights.some(s => s.includes("同花顺")));
+});
+
+test("Multi-step 2v2 endgame AI passes to winning partner and blocks opponent", () => {
+  // 队友（seat 0）打完大王剩 0 张时，seat 2 应接风直接走完；若 seat 0 出了大牌剩 1 张，seat 2 应让牌
+  const partnerGame = {
+    levelRank: 7,
+    winType: "team_first",
+    lastPlay: { seat: 0, combo: { type: "single", tier: 0, power: 16 } },
+    hands: [["♦4"], ["♣Q", "♦Q"], ["大王", "♠3"], ["♠J", "♥J"]]
+  };
+  const pMove = chooseAiMove(2, partnerGame);
+  // 对家（seat 2）有大王但无需压队友的小王，过牌即可让队友下轮直接出 ♦4 赢
+  assert.equal(pMove, null, "Partner should pass so seat 0 wins next trick");
 });
 
 test("Sort cards places wilds first within level rank", () => {

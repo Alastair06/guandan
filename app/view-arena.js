@@ -1,7 +1,7 @@
 import { shuffleArr, sortCards } from "../engine/cards.js";
 import { parseCombo, canBeat } from "../engine/combos.js";
 import { chooseAiMove } from "../engine/endgame-ai.js";
-import { escapeHtml, localDateStr, showToast, renderCardHtml } from "./utils.js";
+import { escapeHtml, localDateStr, showToast, playTapSound, renderCardHtml } from "./utils.js";
 import { saveState } from "./store.js";
 import { BUNDLE_DATA } from "./bundle-data.js";
 
@@ -70,16 +70,31 @@ export function answerQuiz(qid, origKey, ctx) {
   const q = BUNDLE_DATA.quiz60.find(x => x.id === qid);
   if (!q) return;
   const isOk = origKey === q.correct;
-  ctx.state.quizAnswers[qid] = { chosenOrig: origKey, correct: isOk, updatedAt: localDateStr() };
+  const today = localDateStr();
+  ctx.state.quizAnswers[qid] = { chosenOrig: origKey, correct: isOk, updatedAt: today };
+  ctx.state.wrongStreaks = ctx.state.wrongStreaks || {};
+  ctx.state.wrongDates = ctx.state.wrongDates || {};
 
-  if (!isOk && !ctx.state.wrongBook.includes(qid)) {
-    ctx.state.wrongBook.unshift(qid);
-  } else if (isOk) {
-    ctx.state.wrongBook = ctx.state.wrongBook.filter(id => id !== qid);
+  let msg = isOk ? "回答正确" : "有隐患，已自动收入复盘错题本";
+  if (!isOk) {
+    if (!ctx.state.wrongBook.includes(qid)) ctx.state.wrongBook.unshift(qid);
+    ctx.state.wrongStreaks[qid] = 0;
+    ctx.state.wrongDates[qid] = today;
+  } else if (ctx.state.wrongBook.includes(qid)) {
+    const nextStreak = (ctx.state.wrongStreaks[qid] || 0) + 1;
+    ctx.state.wrongStreaks[qid] = nextStreak;
+    if (nextStreak >= 2) {
+      ctx.state.wrongBook = ctx.state.wrongBook.filter(id => id !== qid);
+      delete ctx.state.wrongStreaks[qid];
+      delete ctx.state.wrongDates[qid];
+      msg = "已连续答对 2 次，自动移出错题本！";
+    } else {
+      msg = "回答正确（错题巩固 1/2，再答对 1 次自动销号）";
+    }
   }
   saveState(ctx.state);
   ctx.updateHeader();
-  showToast(isOk ? "回答正确" : "有隐患，已自动收入复盘错题本", isOk ? "ok" : "warn");
+  showToast(msg, isOk ? "ok" : "warn");
   renderArenaTab(ctx);
 }
 
@@ -117,7 +132,7 @@ export function addQuizMotto(qid, ctx) {
 // 残局真打实战模块（支持 0/1/2 配及打 A 接风双上）
 // ============================================================================
 export function loadPlayLevel(idx, ctx) {
-  const levels = BUNDLE_DATA.endgame10;
+  const levels = BUNDLE_DATA.endgame20 || BUNDLE_DATA.endgame10;
   currentPlayIdx = (idx + levels.length) % levels.length;
   const lv = levels[currentPlayIdx];
   const initLast = lv.lastPlay
@@ -139,10 +154,14 @@ export function loadPlayLevel(idx, ctx) {
   if (ctx) renderArenaTab(ctx);
 }
 
-export function togglePlayCard(idx, ctx) {
+export function togglePlayCard(idx, ctx, forceState = null) {
   if (!playState || playState.turn !== 0 || playState.finished) return;
-  if (playState.selected.has(idx)) playState.selected.delete(idx);
-  else playState.selected.add(idx);
+  const has = playState.selected.has(idx);
+  const nextSel = forceState === null ? !has : Boolean(forceState);
+  if (nextSel === has) return;
+  if (nextSel) playState.selected.add(idx);
+  else playState.selected.delete(idx);
+  playTapSound(ctx.state.uiPrefs?.soundOn, nextSel ? 560 : 420);
   renderArenaTab(ctx);
 }
 
@@ -249,7 +268,9 @@ function runAiLoop(startSeat, ctx) {
     const mv = chooseAiMove(seat, {
       levelRank: playState.level.levelRank,
       hands: playState.hands,
-      lastPlay: playState.lastPlay
+      lastPlay: playState.lastPlay,
+      winType: playState.level.winType,
+      meFinished: playState.meFinished
     });
 
     if (mv) {
@@ -287,7 +308,7 @@ function runAiLoop(startSeat, ctx) {
 export function renderArenaTab(ctx) {
   const quizzes = BUNDLE_DATA.quiz60;
   const stages = BUNDLE_DATA.reference.stages;
-  const levels = BUNDLE_DATA.endgame10;
+  const levels = BUNDLE_DATA.endgame20 || BUNDLE_DATA.endgame10;
 
   if (!quizzes.some(x => x.id === currentQid)) {
     currentQid = ctx.state.uiPrefs.lastQid || quizzes[0].id;
@@ -298,7 +319,7 @@ export function renderArenaTab(ctx) {
   const seg = `
     <div class="seg-bar" role="tablist">
       <button type="button" class="seg-btn ${arenaSub === "quiz" ? "active" : ""}" onclick="App.setArenaSub('quiz')">场景决策 (60 题)</button>
-      <button type="button" class="seg-btn ${arenaSub === "play" ? "active" : ""}" onclick="App.setArenaSub('play')">残局真打 (10 关)</button>
+      <button type="button" class="seg-btn ${arenaSub === "play" ? "active" : ""}" onclick="App.setArenaSub('play')">残局真打 (${levels.length} 关)</button>
       <button type="button" class="seg-btn ${arenaSub === "roadmap" ? "active" : ""}" onclick="App.setArenaSub('roadmap')">四阶路线总览</button>
     </div>
   `;
@@ -351,13 +372,13 @@ export function renderArenaTab(ctx) {
     `).join("");
 
     const handHtml = playState.hands[0].map((tok, i) => (
-      renderCardHtml(tok, i, lv.levelRank, playState.selected.has(i), false, `App.togglePlayCard(${i})`)
+      renderCardHtml(tok, i, lv.levelRank, playState.selected.has(i), false, `App.togglePlayCard(${i})`, "arena")
     )).join("");
     const canPass = Boolean(playState.lastPlay && playState.lastPlay.seat !== 0 && !playState.finished);
 
     document.getElementById("tab-arena").innerHTML = `
       <div class="page-head">
-        <div><h2>残局真打桌面</h2><p class="page-sub">已通关 ${ctx.state.clearedLevels.length}/${levels.length} 关（残局 AI 已支持逢人配与打 A 接风）</p></div>
+        <div><h2>残局真打桌面</h2><p class="page-sub">已通关 ${ctx.state.clearedLevels.length}/${levels.length} 关（残局 AI 已升级 2v2 多步博弈搜索，支持逢人配与接风）</p></div>
         ${seg}
       </div>
       <div class="split-grid">

@@ -30,7 +30,6 @@ export function generateMoves(handTokens, prevCombo, levelRank) {
     for (let k = 4; k <= grp.length; k++) {
       if (grp[0].power < 16) addMove(grp.slice(0, k).map(x => x.token));
     }
-    // 逢人配参与对子、三不带与多头炸
     if (wilds.length >= 1 && grp[0].power < 16) {
       addMove([grp[0].token, wilds[0].token]);
       if (grp.length >= 2) addMove([...grp.slice(0, 2).map(x => x.token), wilds[0].token]);
@@ -46,7 +45,6 @@ export function generateMoves(handTokens, prevCombo, levelRank) {
     }
   }
 
-  // 逢人配自身作为单张或双配对子
   if (wilds.length >= 1) addMove([wilds[0].token]);
   if (wilds.length >= 2) addMove([wilds[0].token, wilds[1].token]);
 
@@ -92,7 +90,6 @@ export function generateMoves(handTokens, prevCombo, levelRank) {
   regs.filter(o => o.base <= 14).forEach(o => { (byBase[o.base] = byBase[o.base] || []).push(o); });
 
   for (const seq of STRAIGHT_SEQS) {
-    // 优先查同花顺（含 0/1/2 配）
     for (const suit of SUITS) {
       const sf = [];
       let miss = 0;
@@ -104,7 +101,6 @@ export function generateMoves(handTokens, prevCombo, levelRank) {
       if (miss === 0) addMove(sf);
       else if (miss <= wilds.length) addMove([...sf, ...wilds.slice(0, miss).map(w => w.token)]);
     }
-    // 普通顺子（含 0/1/2 配）
     const st = [];
     let miss = 0;
     for (const b of seq) {
@@ -149,18 +145,142 @@ export function generateMoves(handTokens, prevCombo, levelRank) {
   });
 }
 
-/** 残局 AI 决策函数（seat: 0=我方, 1=下家, 2=对家, 3=上家）。 */
-export function chooseAiMove(seat, game) {
+function removeTokensFromHand(hand, tokens) {
+  const rem = [...hand];
+  for (const t of tokens) {
+    const idx = rem.indexOf(t);
+    if (idx >= 0) rem.splice(idx, 1);
+  }
+  return rem;
+}
+
+function isSameTeam(a, b) {
+  return (a % 2) === (b % 2);
+}
+
+/** 快速评估一手牌的近似剩余轮次与控场强度（用于搜索叶节点估值）。 */
+function evalHandStrength(hand, levelRank) {
+  if (hand.length === 0) return { turns: 0, control: 0 };
+  const objs = hand.map(t => parseCard(t, levelRank));
+  const counts = {};
+  let control = 0;
+  for (const o of objs) {
+    counts[o.power] = (counts[o.power] || 0) + 1;
+    if (o.power === 17) control += 3.5;
+    else if (o.power === 16) control += 2.5;
+    else if (o.power === 15) control += o.isWild ? 3.2 : 1.8;
+    else if (o.power === 14) control += 0.9;
+  }
+  let bombs = 0;
+  let triples = 0;
+  let pairs = 0;
+  let singles = 0;
+  for (const [pStr, c] of Object.entries(counts)) {
+    const p = Number(pStr);
+    if (c >= 4 && p < 16) {
+      bombs++;
+      control += c >= 5 ? 6.5 : 4.5;
+    } else if (c === 3) triples++;
+    else if (c === 2) pairs++;
+    else singles++;
+  }
+  const fh = Math.min(triples, pairs);
+  const turns = bombs + fh + (triples - fh) + (pairs - fh) + singles;
+  return { turns, control };
+}
+
+/** 静态局面估值：正分偏向 0&2 阵营（我方），负分偏向 1&3 阵营（对手）。 */
+function evaluateState(hands, turn, lastPlay, levelRank) {
+  const h0 = evalHandStrength(hands[0], levelRank);
+  const h1 = evalHandStrength(hands[1], levelRank);
+  const h2 = evalHandStrength(hands[2], levelRank);
+  const h3 = evalHandStrength(hands[3], levelRank);
+
+  // 最小手数代表冲头游潜力，总张数代表团队厚度
+  const teamMinTurns = Math.min(
+    hands[0].length > 0 ? h0.turns : 99,
+    hands[2].length > 0 ? h2.turns : 99
+  );
+  const oppMinTurns = Math.min(
+    hands[1].length > 0 ? h1.turns : 99,
+    hands[3].length > 0 ? h3.turns : 99
+  );
+
+  let score = (oppMinTurns - teamMinTurns) * 14;
+  score += ((hands[1].length + hands[3].length) - (hands[0].length + hands[2].length)) * 2.2;
+  score += ((h0.control + h2.control) - (h1.control + h3.control)) * 1.8;
+
+  // 牌权优势加分
+  const leader = lastPlay ? lastPlay.seat : turn;
+  score += isSameTeam(leader, 0) ? 4.5 : -4.5;
+  return score;
+}
+
+/** 搜索中的候选走法排序与剪枝（保留最具战术价值的走法）。 */
+function orderCandidateMoves(moves, hand, lastPlay, seat) {
+  const winMv = moves.find(m => m.tokens.length === hand.length);
+  if (winMv) return [winMv];
+
+  const isLead = !lastPlay;
+  const sorted = [...moves].sort((a, b) => {
+    if (isLead) {
+      // 领出时优先多张牌、非炸弹、适中牌力
+      if ((a.combo.tier > 0) !== (b.combo.tier > 0)) return a.combo.tier - b.combo.tier;
+      if (b.tokens.length !== a.tokens.length) return b.tokens.length - a.tokens.length;
+      return a.combo.power - b.combo.power;
+    }
+    // 跟牌时优先用最小非炸弹压制，其次小炸弹
+    if (a.combo.tier !== b.combo.tier) return a.combo.tier - b.combo.tier;
+    return a.combo.power - b.combo.power;
+  });
+
+  // 限制单节点分支上限，保证手机端毫秒级响应
+  const maxBranch = isLead ? 9 : 7;
+  if (sorted.length <= maxBranch) return sorted;
+
+  // 保留最小、最大与炸弹代表，避免漏掉“顶大牌”或“开炸”路线
+  const picked = sorted.slice(0, maxBranch - 2);
+  const biggestNormal = [...sorted].reverse().find(m => m.combo.tier === 0);
+  const smallestBomb = sorted.find(m => m.combo.tier > 0);
+  if (biggestNormal && !picked.includes(biggestNormal)) picked.push(biggestNormal);
+  if (smallestBomb && !picked.includes(smallestBomb)) picked.push(smallestBomb);
+  return picked;
+}
+
+/** 模拟一步落牌/过牌后推进到下一行动座位（支持清台重置与队友接风）。 */
+function stepNextTurn(hands, actorSeat, nextLastPlay) {
+  let seat = (actorSeat + 1) % 4;
+  for (let i = 0; i < 4; i++) {
+    if (nextLastPlay && nextLastPlay.seat === seat) {
+      if (hands[seat].length > 0) {
+        return { turn: seat, lastPlay: null };
+      }
+      // 原领出者已出完手牌，全桌无人压过 -> 触发队友接风！
+      const partner = (seat + 2) % 4;
+      if (hands[partner].length > 0) {
+        return { turn: partner, lastPlay: null };
+      }
+      // 队友也已出完则顺延到下一个有牌座位
+      seat = (seat + 1) % 4;
+      continue;
+    }
+    if (hands[seat].length > 0) {
+      return { turn: seat, lastPlay: nextLastPlay };
+    }
+    seat = (seat + 1) % 4;
+  }
+  return { turn: -1, lastPlay: null };
+}
+
+/** 增强单步启发式（牌数较多或搜索预算耗尽时兜底）。 */
+function heuristicAiMove(seat, game, moves) {
   const hand = game.hands[seat];
   const prev = game.lastPlay ? game.lastPlay.combo : null;
-  const moves = generateMoves(hand, prev, game.levelRank);
-  if (moves.length === 0) return null;
 
-  // 一手清光直接出
   const winMove = moves.find(m => m.tokens.length === hand.length);
   if (winMove) return winMove;
 
-  const isPartnerLead = game.lastPlay && ((seat === 2 && game.lastPlay.seat === 0) || ((seat === 1 || seat === 3) && game.lastPlay.seat !== 0 && game.lastPlay.seat !== 2));
+  const isPartnerLead = game.lastPlay && isSameTeam(seat, game.lastPlay.seat);
   if (isPartnerLead) {
     if (game.hands[game.lastPlay.seat].length <= 2) return null;
     if (prev && prev.power >= 12) return null;
@@ -170,23 +290,165 @@ export function chooseAiMove(seat, game) {
   const bombs = moves.filter(m => m.combo.tier > 0);
 
   if (!prev) {
-    // 领出时优先走多张整牌或较低牌力单/对
     normals.sort((a, b) => (b.tokens.length - a.tokens.length) || (a.combo.power - b.combo.power));
     return normals[0] || bombs[0];
   }
 
   if (normals.length > 0) {
+    const nextSeat = (seat + 1) % 4;
+    // 若下家是对手且报 1 张，跟单时优先顶大单
+    if (!isSameTeam(seat, nextSeat) && game.hands[nextSeat].length === 1 && prev.type === "single") {
+      normals.sort((a, b) => b.combo.power - a.combo.power);
+      return normals[0];
+    }
     normals.sort((a, b) => a.combo.power - b.combo.power);
     return normals[0];
   }
 
   if (bombs.length > 0) {
     const threatSeat = game.lastPlay.seat;
-    const isOpponent = (seat === 2 && (threatSeat === 1 || threatSeat === 3)) || ((seat === 1 || seat === 3) && (threatSeat === 0 || threatSeat === 2));
-    if (isOpponent && game.hands[threatSeat].length <= 6) {
+    if (!isSameTeam(seat, threatSeat) && game.hands[threatSeat].length <= 6) {
       bombs.sort((a, b) => (a.combo.tier - b.combo.tier) || (a.combo.power - b.combo.power));
       return bombs[0];
     }
   }
   return null;
+}
+
+/**
+ * 残局 AI 决策函数（seat: 0=我方, 1=下家, 2=对家, 3=上家）。
+ * 当场上总余牌 <= 28 张时，运行带剪枝的 2v2 多步 Alpha-Beta 博弈搜索，
+ * 自动推演卡下家、保对家、反逼炸与队友接风路线。
+ */
+export function chooseAiMove(seat, game) {
+  const hand = game.hands[seat];
+  if (!hand || hand.length === 0) return null;
+  const prev = game.lastPlay ? game.lastPlay.combo : null;
+  const moves = generateMoves(hand, prev, game.levelRank);
+  if (moves.length === 0) return null;
+
+  // 一手清光直接出
+  const winMove = moves.find(m => m.tokens.length === hand.length);
+  if (winMove) return winMove;
+
+  const totalCards = game.hands.reduce((acc, h) => acc + h.length, 0);
+  if (totalCards > 28) {
+    return heuristicAiMove(seat, game, moves);
+  }
+
+  const levelRank = game.levelRank;
+  const winType = game.winType || "team_first";
+  const maxDepth = totalCards <= 14 ? 8 : 6;
+  let nodesLeft = 1800;
+
+  // 2v2 Alpha-Beta 搜索：最大化 0&2 阵营（maximizing=true），最小化 1&3 阵营（maximizing=false）
+  function alphabeta(hands, curSeat, lastPlay, depth, alpha, beta, firstFinisher) {
+    if (curSeat < 0 || depth <= 0 || --nodesLeft <= 0) {
+      return evaluateState(hands, curSeat < 0 ? 0 : curSeat, lastPlay, levelRank);
+    }
+
+    const maximizing = isSameTeam(curSeat, 0);
+    const curHand = hands[curSeat];
+    const prevCombo = lastPlay ? lastPlay.combo : null;
+    const rawMoves = generateMoves(curHand, prevCombo, levelRank);
+    const cands = orderCandidateMoves(rawMoves, curHand, lastPlay, curSeat);
+
+    // 动作集合：所有候选出牌 + （非领出时的过牌）
+    const actions = cands.map(m => ({ pass: false, move: m }));
+    if (lastPlay) {
+      // 如果队友领出，优先尝试“过牌”以加快 Alpha-Beta 剪枝
+      if (isSameTeam(curSeat, lastPlay.seat)) actions.unshift({ pass: true, move: null });
+      else actions.push({ pass: true, move: null });
+    }
+
+    let bestVal = maximizing ? -Infinity : Infinity;
+
+    for (const act of actions) {
+      let val;
+      if (act.pass) {
+        const nxt = stepNextTurn(hands, curSeat, lastPlay);
+        val = alphabeta(hands, nxt.turn, nxt.lastPlay, depth - 1, alpha, beta, firstFinisher);
+      } else {
+        const nextHand = removeTokensFromHand(curHand, act.move.tokens);
+        const nextHands = hands.map((h, idx) => (idx === curSeat ? nextHand : h));
+        const nextLP = { seat: curSeat, tokens: act.move.tokens, combo: act.move.combo };
+
+        if (nextHand.length === 0) {
+          if (firstFinisher === null) {
+            if (winType === "team_double" && isSameTeam(curSeat, 0)) {
+              // 继续搜索看队友能否接风拿二游实现双上
+              const nxt = stepNextTurn(nextHands, curSeat, nextLP);
+              val = alphabeta(nextHands, nxt.turn, nxt.lastPlay, depth - 1, alpha, beta, curSeat);
+            } else if (winType === "me_first") {
+              val = curSeat === 0 ? (1000 + depth * 10) : (-1000 - depth * 10);
+            } else {
+              val = isSameTeam(curSeat, 0) ? (1000 + depth * 10) : (-1000 - depth * 10);
+            }
+          } else {
+            // 已有头游（team_double 模式下看二游归属）
+            val = isSameTeam(curSeat, 0) ? (1200 + depth * 10) : (-800 - depth * 10);
+          }
+        } else {
+          const nxt = stepNextTurn(nextHands, curSeat, nextLP);
+          val = alphabeta(nextHands, nxt.turn, nxt.lastPlay, depth - 1, alpha, beta, firstFinisher);
+        }
+      }
+
+      if (maximizing) {
+        if (val > bestVal) bestVal = val;
+        if (bestVal > alpha) alpha = bestVal;
+        if (beta <= alpha) break;
+      } else {
+        if (val < bestVal) bestVal = val;
+        if (bestVal < beta) beta = bestVal;
+        if (beta <= alpha) break;
+      }
+    }
+    return bestVal;
+  }
+
+  const maximizingRoot = isSameTeam(seat, 0);
+  const rootCands = orderCandidateMoves(moves, hand, game.lastPlay, seat);
+  const rootActions = rootCands.map(m => ({ pass: false, move: m }));
+  if (game.lastPlay) {
+    if (isSameTeam(seat, game.lastPlay.seat)) rootActions.unshift({ pass: true, move: null });
+    else rootActions.push({ pass: true, move: null });
+  }
+
+  const firstFinisher = game.meFinished ? 0 : null;
+  let bestAction = rootActions[0];
+  let bestScore = maximizingRoot ? -Infinity : Infinity;
+  let alpha = -Infinity;
+  let beta = Infinity;
+
+  for (const act of rootActions) {
+    let score;
+    if (act.pass) {
+      const nxt = stepNextTurn(game.hands, seat, game.lastPlay);
+      score = alphabeta(game.hands, nxt.turn, nxt.lastPlay, maxDepth - 1, alpha, beta, firstFinisher);
+    } else {
+      const nextHand = removeTokensFromHand(hand, act.move.tokens);
+      const nextHands = game.hands.map((h, idx) => (idx === seat ? nextHand : h));
+      const nextLP = { seat, tokens: act.move.tokens, combo: act.move.combo };
+      const nxt = stepNextTurn(nextHands, seat, nextLP);
+      score = alphabeta(nextHands, nxt.turn, nxt.lastPlay, maxDepth - 1, alpha, beta, firstFinisher);
+    }
+
+    // 平分时略微偏好保留炸弹、少拆大牌
+    if (maximizingRoot) {
+      if (score > bestScore + 0.01) {
+        bestScore = score;
+        bestAction = act;
+      }
+      if (bestScore > alpha) alpha = bestScore;
+    } else {
+      if (score < bestScore - 0.01) {
+        bestScore = score;
+        bestAction = act;
+      }
+      if (bestScore < beta) beta = bestScore;
+    }
+  }
+
+  return bestAction.pass ? null : bestAction.move;
 }

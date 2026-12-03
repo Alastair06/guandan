@@ -1,12 +1,21 @@
 import { RANKS, RANK_BASE, BASE_TO_RANK, buildDeck108, shuffleArr, parseCard, sortCards } from "../engine/cards.js";
 import { parseCombo } from "../engine/combos.js";
-import { analyzeHand27 } from "../engine/analyzer.js";
+import { analyzeHand27, compareUserPlan } from "../engine/analyzer.js";
 import { isLegalTributeReturn, buildTributeReceivePool, inferTributeMessage, diagnoseTributeReturn } from "../engine/tribute.js";
-import { escapeHtml, showToast, renderCardHtml } from "./utils.js";
+import { escapeHtml, showToast, playTapSound, renderCardHtml } from "./utils.js";
 import { saveState } from "./store.js";
 import { BUNDLE_DATA } from "./bundle-data.js";
 
-const CLASSIC_27 = BUNDLE_DATA.classic27;
+function getAllClassicPuzzles(ctx) {
+  const custom = (ctx?.state?.customHands || []).map(h => ({
+    ...h,
+    targetHands: "个人录入实战牌谱（对照下方求解器拆法）",
+    solution: ["这是你从线下实战录入的 27 张真实牌面，先限时 60 秒自行分组，再对照下方求解器方案。"],
+    motto: "把线下纠结的真实起手牌反复理两遍，下次上桌就能瞬间定型。",
+    isCustom: true
+  }));
+  return [...custom, ...BUNDLE_DATA.classic27];
+}
 
 let dealState = null;
 let dealUndoStack = [];
@@ -52,8 +61,9 @@ function startDealTimer(activeTab, dealMode) {
 
 export function initDealClassic(idx, ctx) {
   stopDealTimer();
-  classicIdx = (idx + CLASSIC_27.length) % CLASSIC_27.length;
-  const p = CLASSIC_27[classicIdx];
+  const pool = getAllClassicPuzzles(ctx);
+  classicIdx = (idx + pool.length) % pool.length;
+  const p = pool[classicIdx];
   dealUndoStack = [];
   dealState = {
     levelRank: p.levelRank,
@@ -116,6 +126,12 @@ export function getClassicIdx() {
   return classicIdx;
 }
 
+export function openCustomHand(hid, ctx) {
+  const pool = getAllClassicPuzzles(ctx);
+  const idx = pool.findIndex(x => x.id === hid);
+  initDealClassic(idx >= 0 ? idx : 0, ctx);
+}
+
 export function toggleDealTimer(ctx) {
   if (dealTimeLeft <= 0) {
     dealTimeLeft = 60;
@@ -141,7 +157,7 @@ export function toggleDealSort(ctx) {
   renderDealTab(ctx);
 }
 
-export function toggleDealCard(idx, ctx) {
+export function toggleDealCard(idx, ctx, forceState = null) {
   if (!dealState) return;
   if (ctx.dealMode === "tribute") {
     const tok = dealState.remaining[idx];
@@ -151,11 +167,16 @@ export function toggleDealCard(idx, ctx) {
     }
     dealState.selectedIdx.clear();
     dealState.selectedIdx.add(idx);
+    playTapSound(ctx.state.uiPrefs?.soundOn, 540);
     renderDealTab(ctx);
     return;
   }
-  if (dealState.selectedIdx.has(idx)) dealState.selectedIdx.delete(idx);
-  else dealState.selectedIdx.add(idx);
+  const has = dealState.selectedIdx.has(idx);
+  const nextSel = forceState === null ? !has : Boolean(forceState);
+  if (nextSel === has) return;
+  if (nextSel) dealState.selectedIdx.add(idx);
+  else dealState.selectedIdx.delete(idx);
+  playTapSound(ctx.state.uiPrefs?.soundOn, nextSel ? 560 : 420);
   renderDealTab(ctx);
 }
 
@@ -282,11 +303,12 @@ export function renderDealTab(ctx) {
   const lvName = BASE_TO_RANK[d.levelRank];
   const levelOptions = RANKS.map(r => `<option value="${RANK_BASE[r]}" ${RANK_BASE[r] === d.levelRank ? "selected" : ""}>打 ${r}</option>`).join("");
 
+  const allClassics = getAllClassicPuzzles(ctx);
   const segHtml = `
     <div class="seg-bar" role="tablist">
       <button type="button" class="seg-btn ${mode === "sort" ? "active" : ""}" onclick="App.setDealMode('sort')">随机理牌</button>
       <button type="button" class="seg-btn ${mode === "tribute" ? "active" : ""}" onclick="App.setDealMode('tribute')">受贡还贡</button>
-      <button type="button" class="seg-btn ${mode === "classic" ? "active" : ""}" onclick="App.setDealMode('classic')">精选牌谱 (20)</button>
+      <button type="button" class="seg-btn ${mode === "classic" ? "active" : ""}" onclick="App.setDealMode('classic')">精选牌谱 (${allClassics.length})</button>
     </div>
   `;
 
@@ -331,6 +353,7 @@ export function renderDealTab(ctx) {
               <select class="select-ctrl" onchange="App.changeLevelRank(this.value)">${levelOptions}</select>
               <span class="tag tag-red">收到进贡：${escapeHtml(d.tributeReceived)}</span>
             </div>
+            <button type="button" class="btn btn-soft btn-sm" onclick="App.toggleSound()" title="切换选牌轻音效">${ctx.state.uiPrefs?.soundOn ? "音效开" : "静音"}</button>
             <button type="button" class="btn btn-soft btn-sm" onclick="App.toggleDealSort()">${d.sortBy === "rank" ? "按花色排" : "按点数排"}</button>
           </div>
           <div class="callout callout-blue">${escapeHtml(inferText)}</div>
@@ -371,10 +394,19 @@ export function renderDealTab(ctx) {
     const cp = d.classicPuzzle;
     const doneArr = ctx.state.classicDone;
     const isDone = doneArr.includes(cp.id);
-    const opts = CLASSIC_27.map((x, i) => `<option value="${i}" ${i === classicIdx ? "selected" : ""}>${doneArr.includes(x.id) ? "✓ " : ""}${escapeHtml(x.title)}</option>`).join("");
+    const opts = allClassics.map((x, i) => `<option value="${i}" ${i === classicIdx ? "selected" : ""}>${doneArr.includes(x.id) ? "✓ " : ""}${x.isCustom ? "[个人] " : ""}${escapeHtml(x.title)}</option>`).join("");
     const userTxt = d.remaining.length === 0
       ? `你的理牌：共 <strong>${d.groups.length} 手</strong>（含 ${d.groups.filter(g => g.tier > 0).length} 个火）`
       : `已理 ${d.groups.length} 组，剩余 ${d.remaining.length} 张未分组`;
+
+    const repClassic = d.showAnalysis ? analyzeHand27(d.origHand, d.levelRank) : null;
+    const cmpClassic = repClassic ? compareUserPlan(d.groups, d.remaining, repClassic.optimalPlan, d.levelRank) : null;
+    const optClassicChips = repClassic
+      ? repClassic.optimalPlan.groups.map(g => {
+          const txt = g.tokens.map(t => (t.startsWith("♥") || t.startsWith("♦") || t === "大王") ? `<span class="r">${escapeHtml(t)}</span>` : escapeHtml(t)).join(" ");
+          return `<span class="group-chip" style="${g.usesWild ? "border-color:var(--amber-bd);background:var(--amber-bg);" : ""}"><span class="g-cards">${txt}</span><span class="g-type">${escapeHtml(g.label)}</span></span>`;
+        }).join("")
+      : "";
 
     rightSideHtml = `
       <div class="card">
@@ -395,6 +427,13 @@ export function renderDealTab(ctx) {
           ${cp.solution.map(s => `<li style="margin-bottom:6px;">${escapeHtml(s)}</li>`).join("")}
         </ul>
         <div class="callout callout-amber" style="margin-bottom:12px;"><strong>要点：</strong>${escapeHtml(cp.motto)}</div>
+        <div style="border-top:1px solid var(--paper-4);padding-top:10px;margin-bottom:12px;">
+          <div style="font-size:14px;font-weight:700;margin-bottom:6px;">求解器参考拆法（${repClassic.optimalPlan.hands} 手 · ${repClassic.optimalPlan.fireCount} 火）</div>
+          <ul style="margin:0 0 8px;padding-left:20px;font-size:14px;color:var(--paper-10);">
+            ${cmpClassic.insights.map(x => `<li style="margin-bottom:4px;">${escapeHtml(x)}</li>`).join("")}
+          </ul>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">${optClassicChips}</div>
+        </div>
         <div class="flex-between">
           <button type="button" class="btn btn-soft btn-sm" onclick="App.toggleClassicDone('${cp.id}')">${isDone ? "取消已掌握" : "标记已掌握"}</button>
           <button type="button" class="btn btn-primary btn-sm" onclick="App.loadClassicPuzzle(${classicIdx + 1})">下一副牌谱</button>
@@ -403,25 +442,40 @@ export function renderDealTab(ctx) {
     `;
   } else {
     const rep = analyzeHand27(d.origHand, d.levelRank);
+    const cmp = compareUserPlan(d.groups, d.remaining, rep.optimalPlan, d.levelRank);
     const userTxt = d.remaining.length === 0
       ? `你理成了 <strong>${d.groups.length} 手</strong>（含 ${d.groups.filter(g => g.tier > 0).length} 个火）`
       : `已理 ${d.groups.length} 组，剩余 ${d.remaining.length} 张未分组`;
+    const optChips = rep.optimalPlan.groups.map(g => {
+      const txt = g.tokens.map(t => (t.startsWith("♥") || t.startsWith("♦") || t === "大王") ? `<span class="r">${escapeHtml(t)}</span>` : escapeHtml(t)).join(" ");
+      return `<span class="group-chip" style="${g.usesWild ? "border-color:var(--amber-bd);background:var(--amber-bg);" : ""}"><span class="g-cards">${txt}</span><span class="g-type">${escapeHtml(g.label)}</span></span>`;
+    }).join("");
 
     rightSideHtml = d.showAnalysis
       ? `<div class="card">
-          <div class="card-title"><span>手牌参考分析（打 ${lvName}）</span><span class="tag tag-blue">估算约 ${rep.estHands} 手</span></div>
+          <div class="card-title"><span>手牌参考分析（打 ${lvName}）</span><span class="tag tag-blue">最优约 ${rep.estHands} 手</span></div>
           <div class="callout callout-blue">${escapeHtml(rep.role)}</div>
-          <ul style="margin:0;padding-left:20px;font-size:15px;">
+          <ul style="margin:0 0 12px;padding-left:20px;font-size:15px;">
             <li style="margin-bottom:7px;">${userTxt}</li>
             <li style="margin-bottom:7px;"><strong>大牌资产：</strong>大王 ${rep.bigJokers} 张、小王 ${rep.smallJokers} 张、非红桃级牌 ${rep.nonWildLevels} 张、红桃逢人配 ${rep.wildCount} 张。</li>
             <li style="margin-bottom:7px;"><strong>天然火力：</strong>炸弹 ${rep.natBombs.length ? escapeHtml(rep.natBombs.join("、")) : "无"}；同花顺 ${rep.natSF.length ? escapeHtml(rep.natSF.join("、")) : "无"}。</li>
             <li style="margin-bottom:7px;"><strong>逢人配建议：</strong>${escapeHtml(rep.wildAdvice)}</li>
             <li><strong>缺门防炸预警：</strong>${rep.missingRanks.length ? "手里缺 " + escapeHtml(rep.missingRanks.join("、")) + "，留意桌面动向。" : "无缺门。"}</li>
           </ul>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>参考最优分组对照</span>
+            <span class="tag ${cmp.complete && cmp.handDelta <= 0 ? "tag-green" : "tag-amber"}">${rep.optimalPlan.hands} 手 · ${rep.optimalPlan.fireCount} 火</span>
+          </div>
+          <ul style="margin:0 0 10px;padding-left:20px;font-size:14px;color:var(--paper-10);">
+            ${cmp.insights.map(x => `<li style="margin-bottom:5px;">${escapeHtml(x)}</li>`).join("")}
+          </ul>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">${optChips}</div>
         </div>`
       : `<div class="card">
           <div class="card-title">60 秒理牌自测指南</div>
-          <p class="page-sub" style="margin-bottom:10px;">已累计完成发牌练习 ${ctx.state.dealCount} 副。建议先自己分组或点击「看参考分析」核对角色定位。</p>
+          <p class="page-sub" style="margin-bottom:10px;">已累计完成发牌练习 ${ctx.state.dealCount} 副。建议先自己分组或点击「看参考分析」核对最优摆法与角色定位。</p>
           <button type="button" class="btn btn-soft btn-sm" onclick="App.toggleDealAnalysis()">立即查看参考分析</button>
         </div>`;
   }
@@ -446,6 +500,7 @@ export function renderDealTab(ctx) {
             <button type="button" id="deal-timer-chip" class="timer-chip ${dealTimeLeft <= 15 ? "warn" : ""}" onclick="App.toggleDealTimer()">
               ${dealTimerPaused ? "已暂停 " + dealTimeLeft + "s" : (dealTimeLeft > 0 ? dealTimeLeft + "s" : "重新计时")}
             </button>
+            <button type="button" class="btn btn-soft btn-sm" onclick="App.toggleSound()" title="切换选牌轻音效">${ctx.state.uiPrefs?.soundOn ? "音效开" : "静音"}</button>
             <button type="button" class="btn btn-soft btn-sm" onclick="App.toggleDealSort()">${d.sortBy === "rank" ? "按花色排" : "按点数排"}</button>
           </div>
         </div>
