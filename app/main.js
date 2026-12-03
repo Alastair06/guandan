@@ -37,6 +37,14 @@ import {
   showPlayHint,
   playSelectedEndgame,
   passPlayEndgame,
+  undoPlayEndgame,
+  togglePlayOpenHands,
+  stopMemoryTimer,
+  startMemoryDrill,
+  toggleMemoryPause,
+  setMemorySpeed,
+  skipMemoryToQuiz,
+  answerMemoryQuiz,
   renderArenaTab
 } from "./view-arena.js";
 import { setActiveGuide, setGuideSearch, toggleGuideRead, renderGuideTab } from "./view-guide.js";
@@ -62,6 +70,10 @@ import {
   downloadReviewsMd,
   saveCustomHand,
   deleteCustomHand,
+  setKeypadSuit,
+  tapKeypadCard,
+  backspaceKeypad,
+  clearKeypad,
   saveSyncConfig,
   runGistSync,
   exportJsonBackup,
@@ -129,6 +141,9 @@ const ctx = {
 function switchTab(tab) {
   if (ctx.activeTab === "deal" && tab !== "deal") {
     stopDealTimer();
+  }
+  if (ctx.activeTab === "arena" && tab !== "arena") {
+    stopMemoryTimer();
   }
   appState.uiPrefs.activeTab = tab;
   saveState(appState);
@@ -242,6 +257,13 @@ const App = {
   showPlayHint: () => showPlayHint(),
   playSelectedEndgame: () => playSelectedEndgame(ctx),
   passPlayEndgame: () => passPlayEndgame(ctx),
+  undoPlayEndgame: () => undoPlayEndgame(ctx),
+  togglePlayOpenHands: () => togglePlayOpenHands(ctx),
+  startMemoryDrill: () => startMemoryDrill(ctx),
+  toggleMemoryPause: () => toggleMemoryPause(ctx),
+  setMemorySpeed: (ms) => setMemorySpeed(ms, ctx),
+  skipMemoryToQuiz: () => skipMemoryToQuiz(ctx),
+  answerMemoryQuiz: (qid, val) => answerMemoryQuiz(qid, val, ctx),
 
   setActiveGuide: (id) => setActiveGuide(id, ctx),
   setGuideSearch: (q) => setGuideSearch(q, ctx),
@@ -275,6 +297,10 @@ const App = {
   downloadReviewsMd: () => downloadReviewsMd(ctx),
   saveCustomHand: () => saveCustomHand(ctx),
   deleteCustomHand: (id) => deleteCustomHand(id, ctx),
+  setKeypadSuit: (s) => setKeypadSuit(s, ctx),
+  tapKeypadCard: (tok) => tapKeypadCard(tok),
+  backspaceKeypad: () => backspaceKeypad(),
+  clearKeypad: () => clearKeypad(),
   saveSyncConfig: () => saveSyncConfig(ctx),
   runGistSync: () => runGistSync(ctx),
   exportJsonBackup: (btn) => exportJsonBackup(btn, ctx),

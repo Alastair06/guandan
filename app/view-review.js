@@ -7,6 +7,48 @@ import { BUNDLE_DATA } from "./bundle-data.js";
 let holdTimer = null;
 let holdStart = 0;
 let syncingNow = false;
+let keypadSuit = "♠";
+
+export function setKeypadSuit(suit, ctx) {
+  keypadSuit = suit;
+  renderReviewTab(ctx);
+}
+
+export function tapKeypadCard(tok) {
+  const ta = document.getElementById("ch-cards");
+  if (!ta) return;
+  const cur = ta.value.trim() ? ta.value.trim().split(/\s+/) : [];
+  if (cur.length >= 27) {
+    showToast("已满 27 张牌，请先退格或直接保存", "warn");
+    return;
+  }
+  const sameCnt = cur.filter(x => x === tok).length;
+  if (sameCnt >= 2) {
+    showToast(`「${tok}」最多只能录入 2 张`, "warn");
+    return;
+  }
+  cur.push(tok);
+  ta.value = cur.join(" ");
+  const badge = document.getElementById("ch-count-badge");
+  if (badge) badge.textContent = `已录 ${cur.length}/27 张`;
+}
+
+export function backspaceKeypad() {
+  const ta = document.getElementById("ch-cards");
+  if (!ta) return;
+  const cur = ta.value.trim() ? ta.value.trim().split(/\s+/) : [];
+  cur.pop();
+  ta.value = cur.join(" ");
+  const badge = document.getElementById("ch-count-badge");
+  if (badge) badge.textContent = `已录 ${cur.length}/27 张`;
+}
+
+export function clearKeypad() {
+  const ta = document.getElementById("ch-cards");
+  if (ta) ta.value = "";
+  const badge = document.getElementById("ch-count-badge");
+  if (badge) badge.textContent = "已录 0/27 张";
+}
 
 export function saveReviewEntry(ctx) {
   const level = (document.getElementById("rv-level")?.value || "").trim();
@@ -396,8 +438,27 @@ export function renderReviewTab(ctx) {
           </div>
           <div class="field"><label for="ch-context">局势备注（可选）</label><input id="ch-context" type="text" placeholder="例：我方落后，首出权"></div>
           <div class="field">
-            <label for="ch-cards">27 张手牌（空格分隔，支持 ♠♥♣♦ 或 S/H/C/D 前缀）</label>
-            <textarea id="ch-cards" placeholder="例：大王 小王 ♥8 ♠A ♣A ♠K ♥K ♦K ♣K ♠Q ♥Q ♠J ♠10 ♥10 ♠9 ♣9 ♦7 ♣7 ♥7 ♥6 ♦6 ♠5 ♣5 ♦4 ♣4 ♠3 ♥3"></textarea>
+            <div class="flex-between" style="margin-bottom:4px;">
+              <label for="ch-cards" style="margin:0;">27 张手牌（可点下方键盘快速点录，或直接粘贴）</label>
+              <span id="ch-count-badge" class="tag tag-blue">已录 0/27 张</span>
+            </div>
+            <textarea id="ch-cards" placeholder="点击下方扑克键盘 20 秒点满 27 张，或空格分隔粘贴"></textarea>
+          </div>
+          <div class="keypad-box">
+            <div class="flex-between" style="gap:6px;flex-wrap:wrap;">
+              <div style="display:flex;gap:4px;">
+                ${["♠", "♥", "♣", "♦"].map(s => `<button type="button" class="btn btn-sm ${keypadSuit === s ? "btn-primary" : "btn-soft"}" style="${s === "♥" || s === "♦" ? (keypadSuit === s ? "" : "color:var(--red-fg);") : ""}" onclick="App.setKeypadSuit('${s}')">${s}</button>`).join("")}
+              </div>
+              <div style="display:flex;gap:4px;">
+                <button type="button" class="btn btn-sm btn-soft" style="color:var(--red-fg);" onclick="App.tapKeypadCard('大王')">大王</button>
+                <button type="button" class="btn btn-sm btn-soft" onclick="App.tapKeypadCard('小王')">小王</button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="App.backspaceKeypad()">退格</button>
+                <button type="button" class="btn btn-sm btn-danger-soft" onclick="App.clearKeypad()">清空</button>
+              </div>
+            </div>
+            <div class="keypad-grid">
+              ${["A","K","Q","J","10","9","8","7","6","5","4","3","2"].map(r => `<button type="button" class="kp-btn ${keypadSuit === "♥" || keypadSuit === "♦" ? "red" : ""}" onclick="App.tapKeypadCard('${keypadSuit}${r}')">${keypadSuit}${r}</button>`).join("")}
+            </div>
           </div>
           <button type="button" class="btn btn-outline btn-block" onclick="App.saveCustomHand()">校验并存入我的牌谱</button>
           <div style="margin-top:8px;">${customHandsHtml}</div>

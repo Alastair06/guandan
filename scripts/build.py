@@ -43,6 +43,7 @@ BUNDLE_JS_ORDER = [
     "engine/analyzer.js",
     "engine/tribute.js",
     "engine/endgame-ai.js",
+    "engine/memory-drill.js",
     "app/utils.js",
     "app/store.js",
     "app/sync.js",

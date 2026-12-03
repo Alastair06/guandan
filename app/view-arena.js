@@ -1,6 +1,7 @@
 import { shuffleArr, sortCards } from "../engine/cards.js";
 import { parseCombo, canBeat } from "../engine/combos.js";
 import { chooseAiMove } from "../engine/endgame-ai.js";
+import { generateMemoryDrill } from "../engine/memory-drill.js";
 import { escapeHtml, localDateStr, showToast, playTapSound, renderCardHtml } from "./utils.js";
 import { saveState } from "./store.js";
 import { BUNDLE_DATA } from "./bundle-data.js";
@@ -14,10 +15,93 @@ let currentPlayIdx = 0;
 let playState = null;
 const shuffledOptsCache = {};
 
+// 动态记牌专项训练状态
+let memState = null;
+let memTimer = null;
+let memSpeedMs = 1500;
+
+export function stopMemoryTimer() {
+  if (memTimer) {
+    clearInterval(memTimer);
+    memTimer = null;
+  }
+}
+
+export function startMemoryDrill(ctx) {
+  stopMemoryTimer();
+  const drill = generateMemoryDrill();
+  memState = {
+    drill,
+    shownCount: 0,
+    paused: false,
+    phase: "playing", // "playing" | "quiz"
+    answers: {}
+  };
+  runMemoryTimer(ctx);
+  if (ctx) renderArenaTab(ctx);
+}
+
+function runMemoryTimer(ctx) {
+  stopMemoryTimer();
+  if (!memState || memState.phase !== "playing" || memState.paused) return;
+  memTimer = setInterval(() => {
+    if (!memState || memState.paused || memState.phase !== "playing") {
+      stopMemoryTimer();
+      return;
+    }
+    memState.shownCount++;
+    if (memState.shownCount >= memState.drill.tricks.length) {
+      memState.phase = "quiz";
+      stopMemoryTimer();
+    }
+    if (ctx && ctx.activeTab === "arena" && arenaSub === "memory") {
+      renderArenaTab(ctx);
+    }
+  }, memSpeedMs);
+}
+
+export function toggleMemoryPause(ctx) {
+  if (!memState || memState.phase !== "playing") return;
+  memState.paused = !memState.paused;
+  if (memState.paused) stopMemoryTimer();
+  else runMemoryTimer(ctx);
+  renderArenaTab(ctx);
+}
+
+export function setMemorySpeed(ms, ctx) {
+  memSpeedMs = Number(ms) || 1500;
+  if (memState && memState.phase === "playing" && !memState.paused) {
+    runMemoryTimer(ctx);
+  }
+  renderArenaTab(ctx);
+}
+
+export function skipMemoryToQuiz(ctx) {
+  if (!memState) return;
+  stopMemoryTimer();
+  memState.shownCount = memState.drill.tricks.length;
+  memState.phase = "quiz";
+  renderArenaTab(ctx);
+}
+
+export function answerMemoryQuiz(qid, val, ctx) {
+  if (!memState || memState.answers[qid]) return;
+  const q = memState.drill.questions.find(x => x.id === qid);
+  if (!q) return;
+  const ok = String(val) === String(q.correct);
+  memState.answers[qid] = { chosen: String(val), correct: ok };
+  showToast(ok ? "记牌准确！" : "算差了一点，看看下方减法销账", ok ? "ok" : "warn");
+  renderArenaTab(ctx);
+}
+
 export function setArenaSub(sub, ctx) {
+  if (arenaSub === "memory" && sub !== "memory") stopMemoryTimer();
   arenaSub = sub;
   if (sub === "play" && !playState) {
     loadPlayLevel(currentPlayIdx);
+  } else if (sub === "memory" && !memState) {
+    startMemoryDrill(ctx);
+    return;
   }
   renderArenaTab(ctx);
 }
@@ -149,7 +233,9 @@ export function loadPlayLevel(idx, ctx) {
     finished: false,
     won: false,
     meFinished: false,
-    lastActionBySeat: lv.lastPlay ? { [lv.lastPlay.seat]: lv.lastPlay.cards.join(" ") } : {}
+    lastActionBySeat: lv.lastPlay ? { [lv.lastPlay.seat]: lv.lastPlay.cards.join(" ") } : {},
+    history: [],
+    openHands: false
   };
   if (ctx) renderArenaTab(ctx);
 }
@@ -162,6 +248,46 @@ export function togglePlayCard(idx, ctx, forceState = null) {
   if (nextSel) playState.selected.add(idx);
   else playState.selected.delete(idx);
   playTapSound(ctx.state.uiPrefs?.soundOn, nextSel ? 560 : 420);
+  renderArenaTab(ctx);
+}
+
+function pushPlaySnapshot() {
+  if (!playState) return;
+  playState.history.push({
+    hands: playState.hands.map(h => [...h]),
+    turn: playState.turn,
+    lastPlay: playState.lastPlay ? { seat: playState.lastPlay.seat, tokens: [...playState.lastPlay.tokens], combo: { ...playState.lastPlay.combo } } : null,
+    log: [...playState.log],
+    finished: playState.finished,
+    won: playState.won,
+    meFinished: playState.meFinished,
+    lastActionBySeat: { ...playState.lastActionBySeat }
+  });
+}
+
+export function undoPlayEndgame(ctx) {
+  if (!playState || !playState.history.length) {
+    showToast("当前已在开局第一步，无可悔棋步数");
+    return;
+  }
+  const snap = playState.history.pop();
+  playState.hands = snap.hands;
+  playState.turn = snap.turn;
+  playState.lastPlay = snap.lastPlay;
+  playState.log = snap.log;
+  playState.finished = snap.finished;
+  playState.won = snap.won;
+  playState.meFinished = snap.meFinished;
+  playState.lastActionBySeat = snap.lastActionBySeat;
+  playState.selected.clear();
+  showToast("已悔棋回到上一步", "ok");
+  renderArenaTab(ctx);
+}
+
+export function togglePlayOpenHands(ctx) {
+  if (!playState) return;
+  playState.openHands = !playState.openHands;
+  showToast(playState.openHands ? "已开启四家明牌学习模式" : "已关闭明牌模式");
   renderArenaTab(ctx);
 }
 
@@ -201,6 +327,7 @@ export function playSelectedEndgame(ctx) {
     return;
   }
 
+  pushPlaySnapshot();
   playState.hands[0] = playState.hands[0].filter((_, i) => !idxs.includes(i));
   playState.selected.clear();
   playState.lastPlay = { seat: 0, tokens, combo };
@@ -227,6 +354,7 @@ export function passPlayEndgame(ctx) {
     showToast("当前为你自由领出，必须出牌", "warn");
     return;
   }
+  pushPlaySnapshot();
   playState.selected.clear();
   playState.lastActionBySeat[0] = "过";
   playState.log.push("我方选择：过牌");
@@ -320,9 +448,89 @@ export function renderArenaTab(ctx) {
     <div class="seg-bar" role="tablist">
       <button type="button" class="seg-btn ${arenaSub === "quiz" ? "active" : ""}" onclick="App.setArenaSub('quiz')">场景决策 (60 题)</button>
       <button type="button" class="seg-btn ${arenaSub === "play" ? "active" : ""}" onclick="App.setArenaSub('play')">残局真打 (${levels.length} 关)</button>
-      <button type="button" class="seg-btn ${arenaSub === "roadmap" ? "active" : ""}" onclick="App.setArenaSub('roadmap')">四阶路线总览</button>
+      <button type="button" class="seg-btn ${arenaSub === "memory" ? "active" : ""}" onclick="App.setArenaSub('memory')">动态记牌</button>
+      <button type="button" class="seg-btn ${arenaSub === "roadmap" ? "active" : ""}" onclick="App.setArenaSub('roadmap')">四阶路线</button>
     </div>
   `;
+
+  if (arenaSub === "memory") {
+    if (!memState) startMemoryDrill(ctx);
+    const d = memState.drill;
+    const ms = d.mySummary;
+    const visibleTricks = d.tricks.slice(0, memState.shownCount);
+    const latest = visibleTricks[visibleTricks.length - 1];
+
+    const tricksLogHtml = visibleTricks.length === 0
+      ? `<p class="page-sub">准备发牌出牌：请先记住你手里的大牌基数（大王 ${ms.myBig}、小王 ${ms.mySmall}、级牌 ${d.lvName} 共 ${ms.myLevelTotal} 张），然后开始减法销账...</p>`
+      : visibleTricks.slice().reverse().map(tr => `
+          <div style="padding:8px 0;border-bottom:1px solid var(--paper-3);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span><strong>第 ${tr.round} 轮 · ${escapeHtml(tr.seat)}</strong>：${escapeHtml(tr.cards.join(" "))}</span>
+            <span class="tag ${tr.isBomb ? "tag-red" : ""}">${escapeHtml(tr.label)}</span>
+          </div>
+        `).join("");
+
+    const quizHtml = memState.phase !== "quiz"
+      ? `<div class="card">
+          <div class="card-title"><span>当前节奏（${memState.shownCount}/${d.tricks.length} 轮）</span><span class="tag tag-amber">打 ${escapeHtml(d.lvName)}</span></div>
+          <div class="callout callout-blue" style="margin-bottom:12px;">
+            ${latest ? `<strong>最新出牌：</strong>${escapeHtml(latest.seat)} 打出 ${escapeHtml(latest.cards.join(" "))}（${escapeHtml(latest.label)}）` : "即将开始轮流出牌，请用减法默算剩余大王、级牌与炸弹数..."}
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="App.toggleMemoryPause()">${memState.paused ? "继续播放" : "暂停"}</button>
+            <button type="button" class="btn btn-soft btn-sm" onclick="App.skipMemoryToQuiz()">直接进入快问快答</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="App.startMemoryDrill()">换一局</button>
+          </div>
+        </div>`
+      : `<div class="card">
+          <div class="card-title"><span>记牌快问快答（3 题）</span><button type="button" class="btn btn-primary btn-sm" onclick="App.startMemoryDrill()">再来一轮</button></div>
+          ${d.questions.map((q, qi) => {
+            const ans = memState.answers[q.id];
+            return `<div style="padding:10px 0;border-bottom:1px solid var(--paper-3);">
+              <div style="font-size:15px;font-weight:700;margin-bottom:8px;">${qi + 1}. ${escapeHtml(q.prompt)}</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${q.options.map(o => {
+                  let cls = "btn-outline";
+                  if (ans) {
+                    if (o.value === q.correct) cls = "btn-primary";
+                    else if (o.value === ans.chosen) cls = "btn-danger-soft";
+                  }
+                  return `<button type="button" class="btn btn-sm ${cls}" ${ans ? "disabled" : ""} onclick="App.answerMemoryQuiz('${q.id}', '${o.value}')">${escapeHtml(o.label)}</button>`;
+                }).join("")}
+              </div>
+              ${ans ? `<div class="callout ${ans.correct ? "callout-green" : "callout-red"}" style="margin-top:8px;margin-bottom:0;">${escapeHtml(q.explain)}</div>` : ""}
+            </div>`;
+          }).join("")}
+        </div>`;
+
+    document.getElementById("tab-arena").innerHTML = `
+      <div class="page-head">
+        <div><h2>动态记牌专项训练</h2><p class="page-sub">练《记牌八法》减法销账：盯死 4 王、8 级牌、已出炸弹与缺门防炸</p></div>
+        ${seg}
+      </div>
+      <div class="split-grid">
+        <div class="board-panel">
+          <div class="ctrl-row">
+            <span class="tag tag-amber">本局打 ${escapeHtml(d.lvName)}（♥${escapeHtml(d.lvName)} 为配）</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <span style="font-size:13px;color:var(--paper-9);">节奏：</span>
+              <button type="button" class="btn btn-sm ${memSpeedMs === 2200 ? "btn-primary" : "btn-soft"}" onclick="App.setMemorySpeed(2200)">慢</button>
+              <button type="button" class="btn btn-sm ${memSpeedMs === 1500 ? "btn-primary" : "btn-soft"}" onclick="App.setMemorySpeed(1500)">中</button>
+              <button type="button" class="btn btn-sm ${memSpeedMs === 900 ? "btn-primary" : "btn-soft"}" onclick="App.setMemorySpeed(900)">快</button>
+            </div>
+          </div>
+          <div class="callout callout-amber">
+            <strong>你的 27 张起手基数：</strong>大王 ${ms.myBig} 张 · 小王 ${ms.mySmall} 张 · 级牌 ${escapeHtml(d.lvName)} 共 ${ms.myLevelTotal} 张（含红桃配 ${ms.myWild} 张）${ms.missingRanks.length ? ` · 手里缺门：${escapeHtml(ms.missingRanks.join("、"))}` : ""}
+          </div>
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-title">桌面出牌流（最新在顶部）</div>
+            ${tricksLogHtml}
+          </div>
+        </div>
+        <div class="split-side">${quizHtml}</div>
+      </div>
+    `;
+    return;
+  }
 
   if (arenaSub === "roadmap") {
     const cards = stages.map(s => {
@@ -368,6 +576,7 @@ export function renderArenaTab(ctx) {
           <span class="tag ${playState.hands[idx].length <= 2 ? "tag-red" : ""}">余 ${playState.hands[idx].length} 张</span>
         </div>
         <div class="seat-act">${escapeHtml(playState.lastActionBySeat[idx] || (idx === 0 ? "等待出牌" : "待动作"))}</div>
+        ${playState.openHands && idx !== 0 ? `<div class="open-hand-strip">明牌：${escapeHtml(playState.hands[idx].join(" ") || "已出完")}</div>` : ""}
       </div>
     `).join("");
 
@@ -397,7 +606,8 @@ export function renderArenaTab(ctx) {
           <div class="action-row">
             <button type="button" class="btn btn-primary" ${playState.finished ? "disabled" : ""} onclick="App.playSelectedEndgame()">出牌</button>
             <button type="button" class="btn btn-soft" ${!canPass ? "disabled" : ""} onclick="App.passPlayEndgame()">过牌</button>
-            <button type="button" class="btn btn-outline" onclick="App.loadPlayLevel(${currentPlayIdx})">重开本关</button>
+            <button type="button" class="btn btn-soft" ${playState.history.length === 0 ? "disabled" : ""} onclick="App.undoPlayEndgame()">悔棋一步</button>
+            <button type="button" class="btn btn-outline" onclick="App.loadPlayLevel(${currentPlayIdx})">重开</button>
           </div>
         </div>
         <div class="split-side">
@@ -405,6 +615,7 @@ export function renderArenaTab(ctx) {
             <div class="card-title">
               <span>对局战报及复盘</span>
               <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-soft btn-sm" onclick="App.togglePlayOpenHands()">${playState.openHands ? "关闭明牌" : "看四家明牌"}</button>
                 <button type="button" class="btn btn-soft btn-sm" onclick="App.showPlayHint()">提示一招</button>
                 <button type="button" class="btn btn-primary btn-sm" onclick="App.loadPlayLevel(${currentPlayIdx + 1})">下一关</button>
               </div>

@@ -878,3 +878,15 @@ nav.bottom-nav {
   .pcard .suit { font-size: 18px; }
   .kbd-hint { display: flex; }
 }
+
+/* 手机端滑动连选防滚动误触 & US-013 点选录牌键盘 */
+.pcard[data-card-idx] { touch-action: none; }
+.keypad-box { background: var(--paper-1); border: 1px solid var(--paper-5); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+.keypad-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 8px; }
+.kp-btn {
+  border: 1px solid var(--paper-5); background: #fff; color: var(--paper-12);
+  border-radius: 7px; padding: 7px 2px; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center;
+}
+.kp-btn.red { color: var(--red-fg); }
+.kp-btn:active { transform: scale(0.95); }
+.open-hand-strip { margin-top: 6px; font-size: 12px; color: var(--paper-10); word-break: break-word; line-height: 1.45; }

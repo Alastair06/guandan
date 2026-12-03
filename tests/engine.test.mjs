@@ -10,6 +10,7 @@ import {
   diagnoseTributeReturn
 } from "../engine/tribute.js";
 import { generateMoves, chooseAiMove } from "../engine/endgame-ai.js";
+import { generateMemoryDrill } from "../engine/memory-drill.js";
 
 test("108-card deck structure and card power vs base order", () => {
   const deck = buildDeck108();
@@ -165,4 +166,14 @@ test("Multi-step 2v2 endgame AI passes to winning partner and blocks opponent", 
 test("Sort cards places wilds first within level rank", () => {
   const sorted = sortCards(["♠8", "♥8", "大王", "♣2"], 8, "rank");
   assert.deepEqual(sorted, ["大王", "♥8", "♠8", "♣2"]);
+});
+
+test("Dynamic memory drill produces valid 2-deck tricks and exact subtraction answers", () => {
+  const drill = generateMemoryDrill(8);
+  assert.equal(drill.levelRank, 8);
+  assert.ok(drill.tricks.length >= 4 && drill.tricks.length <= 10);
+  assert.equal(drill.questions.length, 3);
+  for (const q of drill.questions) {
+    assert.ok(q.options.some(o => o.value === q.correct), `${q.id} options must include correct answer`);
+  }
 });
