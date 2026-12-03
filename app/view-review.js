@@ -9,9 +9,44 @@ let holdStart = 0;
 let syncingNow = false;
 let keypadSuit = "♠";
 
-export function setKeypadSuit(suit, ctx) {
+function renderKeypadInnerHtml(suit) {
+  const isRedSuit = suit === "♥" || suit === "♦";
+  const suitBtns = ["♠", "♥", "♣", "♦"].map(s => {
+    const active = suit === s;
+    const redStyle = (s === "♥" || s === "♦") && !active ? "color:var(--red-fg);" : "";
+    return `<button type="button" class="btn btn-sm ${active ? "btn-primary" : "btn-soft"}" style="${redStyle}" onclick="App.setKeypadSuit('${s}')">${s}</button>`;
+  }).join("");
+  const rankBtns = ["A","K","Q","J","10","9","8","7","6","5","4","3","2"].map(r => (
+    `<button type="button" class="kp-btn ${isRedSuit ? "red" : ""}" onclick="App.tapKeypadCard('${suit}${r}')">${suit}${r}</button>`
+  )).join("");
+  return `
+    <div class="flex-between" style="gap:6px;flex-wrap:wrap;">
+      <div style="display:flex;gap:4px;">${suitBtns}</div>
+      <div style="display:flex;gap:4px;">
+        <button type="button" class="btn btn-sm btn-soft" style="color:var(--red-fg);" onclick="App.tapKeypadCard('大王')">大王</button>
+        <button type="button" class="btn btn-sm btn-soft" onclick="App.tapKeypadCard('小王')">小王</button>
+        <button type="button" class="btn btn-sm btn-outline" onclick="App.backspaceKeypad()">退格</button>
+        <button type="button" class="btn btn-sm btn-danger-soft" onclick="App.clearKeypad()">清空</button>
+      </div>
+    </div>
+    <div class="keypad-grid">${rankBtns}</div>
+  `;
+}
+
+export function setKeypadSuit(suit) {
   keypadSuit = suit;
-  renderReviewTab(ctx);
+  const box = document.getElementById("ch-keypad-box");
+  if (box) {
+    box.innerHTML = renderKeypadInnerHtml(keypadSuit);
+  }
+}
+
+export function syncKeypadCount() {
+  const ta = document.getElementById("ch-cards");
+  const badge = document.getElementById("ch-count-badge");
+  if (!ta || !badge) return;
+  const cur = ta.value.trim() ? ta.value.trim().split(/[\s,，、；;|]+/).filter(Boolean) : [];
+  badge.textContent = `已录 ${cur.length}/27 张`;
 }
 
 export function tapKeypadCard(tok) {
@@ -442,23 +477,10 @@ export function renderReviewTab(ctx) {
               <label for="ch-cards" style="margin:0;">27 张手牌（可点下方键盘快速点录，或直接粘贴）</label>
               <span id="ch-count-badge" class="tag tag-blue">已录 0/27 张</span>
             </div>
-            <textarea id="ch-cards" placeholder="点击下方扑克键盘 20 秒点满 27 张，或空格分隔粘贴"></textarea>
+            <textarea id="ch-cards" oninput="App.syncKeypadCount()" placeholder="点击下方扑克键盘 20 秒点满 27 张，或空格分隔粘贴"></textarea>
           </div>
-          <div class="keypad-box">
-            <div class="flex-between" style="gap:6px;flex-wrap:wrap;">
-              <div style="display:flex;gap:4px;">
-                ${["♠", "♥", "♣", "♦"].map(s => `<button type="button" class="btn btn-sm ${keypadSuit === s ? "btn-primary" : "btn-soft"}" style="${s === "♥" || s === "♦" ? (keypadSuit === s ? "" : "color:var(--red-fg);") : ""}" onclick="App.setKeypadSuit('${s}')">${s}</button>`).join("")}
-              </div>
-              <div style="display:flex;gap:4px;">
-                <button type="button" class="btn btn-sm btn-soft" style="color:var(--red-fg);" onclick="App.tapKeypadCard('大王')">大王</button>
-                <button type="button" class="btn btn-sm btn-soft" onclick="App.tapKeypadCard('小王')">小王</button>
-                <button type="button" class="btn btn-sm btn-outline" onclick="App.backspaceKeypad()">退格</button>
-                <button type="button" class="btn btn-sm btn-danger-soft" onclick="App.clearKeypad()">清空</button>
-              </div>
-            </div>
-            <div class="keypad-grid">
-              ${["A","K","Q","J","10","9","8","7","6","5","4","3","2"].map(r => `<button type="button" class="kp-btn ${keypadSuit === "♥" || keypadSuit === "♦" ? "red" : ""}" onclick="App.tapKeypadCard('${keypadSuit}${r}')">${keypadSuit}${r}</button>`).join("")}
-            </div>
+          <div id="ch-keypad-box" class="keypad-box">
+            ${renderKeypadInnerHtml(keypadSuit)}
           </div>
           <button type="button" class="btn btn-outline btn-block" onclick="App.saveCustomHand()">校验并存入我的牌谱</button>
           <div style="margin-top:8px;">${customHandsHtml}</div>
