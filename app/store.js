@@ -28,7 +28,11 @@ export function createDefaultState() {
       dealMode: "sort",
       lastStage: 1,
       lastQid: "1-1",
-      soundOn: false
+      soundOn: true,
+      counterOpen: true,
+      fastSpeed: false,
+      fireMode: true,
+      tableMode: "midgame"
     }
   };
 }
@@ -201,6 +205,12 @@ export function sanitizeStateObject(parsed, fallbackBase = createDefaultState())
     if (typeof parsed.uiPrefs.lastStage === "number") next.uiPrefs.lastStage = parsed.uiPrefs.lastStage;
     if (typeof parsed.uiPrefs.lastQid === "string") next.uiPrefs.lastQid = parsed.uiPrefs.lastQid;
     if (typeof parsed.uiPrefs.soundOn === "boolean") next.uiPrefs.soundOn = parsed.uiPrefs.soundOn;
+    if (typeof parsed.uiPrefs.counterOpen === "boolean") next.uiPrefs.counterOpen = parsed.uiPrefs.counterOpen;
+    if (typeof parsed.uiPrefs.fastSpeed === "boolean") next.uiPrefs.fastSpeed = parsed.uiPrefs.fastSpeed;
+    if (typeof parsed.uiPrefs.fireMode === "boolean") next.uiPrefs.fireMode = parsed.uiPrefs.fireMode;
+    if (parsed.uiPrefs.tableMode === "midgame" || parsed.uiPrefs.tableMode === "classic") {
+      next.uiPrefs.tableMode = parsed.uiPrefs.tableMode;
+    }
   }
   return next;
 }

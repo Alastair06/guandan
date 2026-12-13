@@ -10,6 +10,7 @@ import {
   diagnoseTributeReturn
 } from "../engine/tribute.js";
 import { generateMoves, chooseAiMove } from "../engine/endgame-ai.js";
+import { generateMidgameDeal, buildVerticalColumns } from "../engine/midgame-gen.js";
 import { generateMemoryDrill } from "../engine/memory-drill.js";
 
 test("108-card deck structure and card power vs base order", () => {
@@ -176,4 +177,28 @@ test("Dynamic memory drill produces valid 2-deck tricks and exact subtraction an
   for (const q of drill.questions) {
     assert.ok(q.options.some(o => o.value === q.correct), `${q.id} options must include correct answer`);
   }
+});
+
+test("Midgame fast-forward generator preserves 108-card conservation and stops on seat 0", () => {
+  for (let i = 0; i < 15; i++) {
+    const deal = generateMidgameDeal(8);
+    assert.equal(deal.levelRank, 8);
+    assert.equal(deal.turn, 0);
+    const totalCards = deal.hands.flat().length + deal.playedHistory.length;
+    assert.equal(totalCards, 108, "Hands plus playedHistory must conserve all 108 cards");
+    assert.ok(deal.hands[0].length >= 8 && deal.hands[0].length <= 13);
+  }
+});
+
+test("1A vertical columns isolate straight flush and bombs cleanly without dropping indices", () => {
+  const hand = ["大王", "♠9", "♠10", "♠J", "♠Q", "♠K", "♣6", "♦6", "♥6", "♠6", "♦4", "♣4"];
+  const colsFire = buildVerticalColumns(hand, 2, true);
+  assert.equal(colsFire[0].badge, "同花顺");
+  assert.equal(colsFire[1].badge, "4炸");
+  const allIdxs = colsFire.flatMap(c => c.items.map(x => x.idx)).sort((a, b) => a - b);
+  assert.deepEqual(allIdxs, hand.map((_, i) => i));
+
+  const colsPure = buildVerticalColumns(hand, 2, false);
+  const pureIdxs = colsPure.flatMap(c => c.items.map(x => x.idx)).sort((a, b) => a - b);
+  assert.deepEqual(pureIdxs, hand.map((_, i) => i));
 });

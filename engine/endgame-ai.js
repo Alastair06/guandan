@@ -248,7 +248,7 @@ function orderCandidateMoves(moves, hand, lastPlay, seat) {
 }
 
 /** 模拟一步落牌/过牌后推进到下一行动座位（支持清台重置与队友接风）。 */
-function stepNextTurn(hands, actorSeat, nextLastPlay) {
+export function stepNextTurn(hands, actorSeat, nextLastPlay) {
   let seat = (actorSeat + 1) % 4;
   for (let i = 0; i < 4; i++) {
     if (nextLastPlay && nextLastPlay.seat === seat) {
@@ -258,7 +258,7 @@ function stepNextTurn(hands, actorSeat, nextLastPlay) {
       // 原领出者已出完手牌，全桌无人压过 -> 触发队友接风！
       const partner = (seat + 2) % 4;
       if (hands[partner].length > 0) {
-        return { turn: partner, lastPlay: null };
+        return { turn: partner, lastPlay: null, jiefeng: partner };
       }
       // 队友也已出完则顺延到下一个有牌座位
       seat = (seat + 1) % 4;
@@ -273,7 +273,7 @@ function stepNextTurn(hands, actorSeat, nextLastPlay) {
 }
 
 /** 增强单步启发式（牌数较多或搜索预算耗尽时兜底）。 */
-function heuristicAiMove(seat, game, moves) {
+export function heuristicAiMove(seat, game, moves) {
   const hand = game.hands[seat];
   const prev = game.lastPlay ? game.lastPlay.combo : null;
 

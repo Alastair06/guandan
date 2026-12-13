@@ -4,6 +4,7 @@ const PRECACHE_ASSETS = [
   './index.html',
   './manifest.json',
   './styles/app.css',
+  './styles/table.css',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -12,14 +13,18 @@ const PRECACHE_ASSETS = [
   './engine/analyzer.js',
   './engine/tribute.js',
   './engine/endgame-ai.js',
+  './engine/midgame-gen.js',
+  './engine/memory-drill.js',
   './app/utils.js',
   './app/store.js',
+  './app/sync.js',
   './app/bundle-data.js',
   './app/view-deal.js',
   './app/view-arena.js',
   './app/view-guide.js',
   './app/view-ref.js',
   './app/view-review.js',
+  './app/view-table.js',
   './app/main.js'
 ];
 

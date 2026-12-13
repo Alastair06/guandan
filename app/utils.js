@@ -50,6 +50,68 @@ export function playTapSound(enabled, freq = 520) {
   } catch (e) {}
 }
 
+/** 沉浸式牌桌多类型轻量音效（零外部音频依赖）。 */
+export function playTableSound(enabled, kind = "select") {
+  if (!enabled || typeof window === "undefined") return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const now = audioCtx.currentTime;
+    if (kind === "win") {
+      [523, 659, 784].forEach((freq, i) => {
+        const o2 = audioCtx.createOscillator();
+        const g2 = audioCtx.createGain();
+        o2.connect(g2);
+        g2.connect(audioCtx.destination);
+        o2.type = "triangle";
+        o2.frequency.setValueAtTime(freq, now + i * 0.09);
+        g2.gain.setValueAtTime(0.08, now + i * 0.09);
+        g2.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.22);
+        o2.start(now + i * 0.09);
+        o2.stop(now + i * 0.09 + 0.24);
+      });
+      return;
+    }
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    if (kind === "bomb") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.28);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now);
+      osc.stop(now + 0.31);
+    } else if (kind === "play") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.09);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    } else if (kind === "pass") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(310, now);
+      gain.gain.setValueAtTime(0.035, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    } else {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      gain.gain.setValueAtTime(0.045, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
+      osc.start(now);
+      osc.stop(now + 0.046);
+    }
+  } catch (e) {}
+}
+
 export function copyText(txt, btnEl, okLabel = "已复制") {
   const markDone = () => {
     showToast("已复制到剪贴板", "ok");

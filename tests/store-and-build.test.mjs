@@ -39,3 +39,18 @@ test("Store migrates legacy workbook v4 and coach v2 and wipes all keys on clear
   assert.equal(mem.guandan_workbook_v4, undefined);
   assert.equal(mem.guandan_coach_v2, undefined);
 });
+
+test("Store persists and sanitizes table uiPrefs (counterOpen, fastSpeed, fireMode, tableMode)", () => {
+  const imp = importBackupJson(JSON.stringify({
+    uiPrefs: {
+      counterOpen: false,
+      fastSpeed: true,
+      fireMode: false,
+      tableMode: "classic"
+    }
+  }));
+  assert.equal(imp.uiPrefs.counterOpen, false);
+  assert.equal(imp.uiPrefs.fastSpeed, true);
+  assert.equal(imp.uiPrefs.fireMode, false);
+  assert.equal(imp.uiPrefs.tableMode, "classic");
+});

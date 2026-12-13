@@ -83,9 +83,30 @@ import {
   cancelHoldReset,
   renderReviewTab
 } from "./view-review.js";
+import {
+  startTableDeal,
+  setTableMode,
+  selectTableClassicLevel,
+  nextTableDeal,
+  toggleTableCounter,
+  toggleTableSpeed,
+  toggleTableFireMode,
+  toggleTableOpenHands,
+  clearTableSelection,
+  toggleTableCard,
+  toggleTableColumn,
+  hintTableMove,
+  playTableSelected,
+  passTableTurn,
+  undoTableTurn,
+  replayTableKeyTurn,
+  inspectTableOpenHands,
+  renderTableView
+} from "./view-table.js";
 
 let appState = loadState();
 let waitingWorker = null;
+let toolkitOpen = false;
 
 // 一键「赛前 15 分钟热身流」状态（内存态）
 const WARMUP_STEPS = [
@@ -164,17 +185,52 @@ function switchTab(tab) {
 
   renderWarmupBar();
   ctx.updateHeader();
-  window.scrollTo({ top: 0, behavior: "instant" });
+  const overlay = document.getElementById("toolkit-overlay");
+  if (overlay) overlay.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function openToolkit(tabOpt) {
+  toolkitOpen = true;
+  document.getElementById("toolkit-overlay")?.classList.add("show");
+  switchTab(tabOpt || ctx.activeTab || "deal");
+}
+
+function closeToolkit() {
+  toolkitOpen = false;
+  stopDealTimer();
+  stopMemoryTimer();
+  document.getElementById("toolkit-overlay")?.classList.remove("show");
+  renderTableView(ctx);
 }
 
 const App = {
   switchTab,
+  openToolkit,
+  closeToolkit,
+  setTableMode: (m) => setTableMode(m, ctx),
+  selectTableClassicLevel: (i) => selectTableClassicLevel(i, ctx),
+  nextTableDeal: () => nextTableDeal(ctx),
+  toggleTableCounter: () => toggleTableCounter(ctx),
+  toggleTableSpeed: () => toggleTableSpeed(ctx),
+  toggleTableFireMode: () => toggleTableFireMode(ctx),
+  toggleTableOpenHands: () => toggleTableOpenHands(ctx),
+  clearTableSelection: () => clearTableSelection(ctx),
+  toggleTableCard: (i) => toggleTableCard(i, ctx),
+  toggleTableColumn: (csv) => toggleTableColumn(csv, ctx),
+  hintTableMove: () => hintTableMove(ctx),
+  playTableSelected: () => playTableSelected(ctx),
+  passTableTurn: () => passTableTurn(ctx),
+  undoTableTurn: () => undoTableTurn(ctx),
+  replayTableKeyTurn: () => replayTableKeyTurn(ctx),
+  inspectTableOpenHands: () => inspectTableOpenHands(ctx),
+
   toggleSound() {
     appState.uiPrefs.soundOn = !appState.uiPrefs.soundOn;
     saveState(appState);
     playTapSound(appState.uiPrefs.soundOn, 600);
-    showToast(appState.uiPrefs.soundOn ? "已开启选牌轻音效" : "已静音");
-    if (ctx.activeTab === "deal") renderDealTab(ctx);
+    showToast(appState.uiPrefs.soundOn ? "已开启牌桌音效" : "已静音");
+    renderTableView(ctx);
+    if (toolkitOpen && ctx.activeTab === "deal") renderDealTab(ctx);
   },
   startWarmupFlow() {
     warmupIdx = 0;
@@ -334,17 +390,19 @@ function applySwipeToCard(cardEl) {
   const scope = cardEl.dataset.cardScope || "deal";
   if (scope !== swipeScope || swipeSeen.has(idx)) return;
   swipeSeen.add(idx);
-  if (scope === "deal") toggleDealCard(idx, ctx, swipeTargetState);
+  if (scope === "table") toggleTableCard(idx, ctx, swipeTargetState);
+  else if (scope === "deal") toggleDealCard(idx, ctx, swipeTargetState);
   else if (scope === "arena") togglePlayCard(idx, ctx, swipeTargetState);
 }
 
 document.addEventListener("pointerdown", (e) => {
-  const card = e.target?.closest?.(".pcard[data-card-idx]");
+  const card = e.target?.closest?.(".tcard[data-card-idx], .pcard[data-card-idx]");
   if (!card) return;
-  if (ctx.activeTab === "deal" && ctx.dealMode === "tribute") return;
+  const scope = card.dataset.cardScope || "deal";
+  if (scope === "deal" && ctx.activeTab === "deal" && ctx.dealMode === "tribute") return;
   swipeActive = true;
   swipeMoved = false;
-  swipeScope = card.dataset.cardScope || "deal";
+  swipeScope = scope;
   swipeTargetState = !card.classList.contains("selected");
   swipeSeen = new Set([Number(card.dataset.cardIdx)]);
 });
@@ -352,7 +410,7 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("pointermove", (e) => {
   if (!swipeActive) return;
   const el = document.elementFromPoint(e.clientX, e.clientY);
-  const card = el?.closest?.(".pcard[data-card-idx]");
+  const card = el?.closest?.(".tcard[data-card-idx], .pcard[data-card-idx]");
   if (!card) return;
   const idx = Number(card.dataset.cardIdx);
   if (!swipeSeen.has(idx)) {
@@ -360,7 +418,8 @@ document.addEventListener("pointermove", (e) => {
       swipeMoved = true;
       // 同时应用到起手那张牌
       const firstIdx = Array.from(swipeSeen)[0];
-      if (swipeScope === "deal") toggleDealCard(firstIdx, ctx, swipeTargetState);
+      if (swipeScope === "table") toggleTableCard(firstIdx, ctx, swipeTargetState);
+      else if (swipeScope === "deal") toggleDealCard(firstIdx, ctx, swipeTargetState);
       else if (swipeScope === "arena") togglePlayCard(firstIdx, ctx, swipeTargetState);
     }
     applySwipeToCard(card);
@@ -387,11 +446,24 @@ document.addEventListener("pointercancel", () => {
   swipeSeen.clear();
 });
 
-// 桌面快捷键绑定（理牌页专属，输入框聚焦时自动让路）
+// 桌面快捷键绑定（牌桌主界面与理牌工作台，输入框聚焦时自动让路）
 document.addEventListener("keydown", (e) => {
-  if (ctx.activeTab !== "deal") return;
   const tag = document.activeElement?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (!toolkitOpen) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      playTableSelected(ctx);
+    } else if (e.key === "Escape") {
+      clearTableSelection(ctx);
+    } else if (e.key === "h" || e.key === "H") {
+      hintTableMove(ctx);
+    } else if ((e.key === "z" || e.key === "Z") && !e.metaKey && !e.ctrlKey) {
+      undoTableTurn(ctx);
+    }
+    return;
+  }
+  if (ctx.activeTab !== "deal") return;
   if (e.key === "Enter") {
     e.preventDefault();
     groupSelectedCards(ctx);
@@ -429,6 +501,8 @@ if (typeof navigator !== "undefined" && "serviceWorker" in navigator && window.l
   });
 }
 
-// 初始启动
+// 初始启动：后台预热理牌并停表，首屏 0 秒直入沉浸式横屏中残局牌桌
 initDealRandom(8, ctx);
-switchTab(ctx.activeTab);
+stopDealTimer();
+ctx.updateHeader();
+startTableDeal(ctx);

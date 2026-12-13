@@ -1,10 +1,11 @@
 {
-  "name": "掼蛋练习册",
-  "short_name": "掼蛋练习册",
+  "name": "掼蛋中残局快打桌",
+  "short_name": "掼蛋牌桌",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#F7F6F2",
-  "theme_color": "#F7F6F2",
+  "orientation": "landscape",
+  "background_color": "#08261C",
+  "theme_color": "#08261C",
   "icons": [
     {
       "src": "./icons/icon-192.png",

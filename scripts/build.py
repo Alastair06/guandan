@@ -47,6 +47,7 @@ BUNDLE_JS_ORDER = [
     "engine/analyzer.js",
     "engine/tribute.js",
     "engine/endgame-ai.js",
+    "engine/midgame-gen.js",
     "engine/memory-drill.js",
     "app/utils.js",
     "app/store.js",
@@ -57,6 +58,7 @@ BUNDLE_JS_ORDER = [
     "app/view-guide.js",
     "app/view-ref.js",
     "app/view-review.js",
+    "app/view-table.js",
     "app/main.js",
 ]
 
@@ -310,7 +312,11 @@ def strip_es_module_syntax(js_code: str) -> str:
 
 def build_single_offline_html():
     html_tpl = (SRC_DIR / "index.html").read_text(encoding="utf-8")
-    css_txt = (SRC_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+    css_txt = (
+        (SRC_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        + "\n\n"
+        + (SRC_DIR / "styles" / "table.css").read_text(encoding="utf-8")
+    )
 
     bundled_js_parts = []
     for rel in BUNDLE_JS_ORDER:
