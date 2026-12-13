@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0B1628">
+<meta name="theme-color" content="#0B0C0E">
 <!--PWA_HEAD_START-->
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
@@ -22,10 +22,11 @@
   <button type="button" class="btn btn-outline btn-sm" onclick="App.applySwUpdate()">立即刷新生效</button>
 </div>
 
-<!-- 首屏：午夜靛蓝 27 张实战陪练牌桌 -->
+<!-- 首屏：深碳黑工业风 27 张实战陪练牌桌 -->
 <div id="table-shell">
   <header class="t-top-bar">
     <div class="t-bar-group">
+      <img src="./icons/dealer-token.webp" alt="主牌徽章" class="t-dealer-token" title="点击换一局" onclick="App.nextTableDeal()">
       <button type="button" class="t-pill gold" id="t-level-pill" title="点击换一局" onclick="App.nextTableDeal()">打 8 · ♥8配</button>
       <select id="t-scenario-select" class="t-select" aria-label="选择牌局场景" onchange="App.setTableMode(this.value)">
         <option value="random">标准随机（27 张）</option>
@@ -36,7 +37,6 @@
         <option value="classic">精选残局（20 关）</option>
       </select>
       <select id="t-classic-select" class="t-select gold" style="display:none;" aria-label="切换精选残局关卡" onchange="App.selectTableClassicLevel(this.value)"></select>
-      <button type="button" class="t-pill" onclick="App.nextTableDeal()">换一局</button>
     </div>
 
     <div class="t-counter-wrap">
@@ -49,12 +49,18 @@
     </div>
 
     <div class="t-bar-group">
-      <button type="button" class="t-pill active" id="t-coach-btn" onclick="App.toggleTableCoach()">教练开</button>
-      <button type="button" class="t-pill" id="t-speed-btn" onclick="App.toggleTableSpeed()">0.6s</button>
-      <button type="button" class="t-pill" id="t-sound-btn" onclick="App.toggleSound()">音效</button>
-      <button type="button" class="t-pill" id="t-undo-btn" onclick="App.undoTableTurn()">悔棋</button>
-      <button type="button" class="t-pill" id="t-open-btn" onclick="App.toggleTableOpenHands()">明牌</button>
-      <button type="button" class="t-pill" onclick="App.openToolkit()">☰ 训练箱</button>
+      <div class="t-more-wrap">
+        <button type="button" class="t-pill" id="t-more-btn" aria-expanded="false">更多设置</button>
+        <div class="t-more-pop" id="t-more-pop" role="menu">
+          <button type="button" class="t-pop-btn" onclick="App.nextTableDeal()">换一局</button>
+          <button type="button" class="t-pop-btn active" id="t-coach-btn" onclick="App.toggleTableCoach()">教练开</button>
+          <button type="button" class="t-pop-btn" id="t-speed-btn" onclick="App.toggleTableSpeed()">0.6s</button>
+          <button type="button" class="t-pop-btn" id="t-sound-btn" onclick="App.toggleSound()">音效</button>
+          <button type="button" class="t-pop-btn" id="t-undo-btn" onclick="App.undoTableTurn()">悔棋</button>
+          <button type="button" class="t-pop-btn" id="t-open-btn" onclick="App.toggleTableOpenHands()">明牌</button>
+        </div>
+      </div>
+      <button type="button" class="t-pill" onclick="App.openToolkit()">训练箱</button>
     </div>
   </header>
 
@@ -215,6 +221,27 @@
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  var btn = document.getElementById('t-more-btn');
+  var pop = document.getElementById('t-more-pop');
+  if (!btn || !pop) return;
+  btn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var open = pop.classList.toggle('show');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.classList.toggle('active', open);
+  });
+  document.addEventListener('click', function (e) {
+    if (pop.classList.contains('show') && !pop.contains(e.target) && e.target !== btn) {
+      pop.classList.remove('show');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.classList.remove('active');
+    }
+  });
+})();
+</script>
 
 <!--APP_SCRIPTS-->
 <script type="module" src="./app/main.js"></script>

@@ -6,6 +6,7 @@
 3. 构建本地双击即用单文件离线 HTML -> 08-掼蛋/掼蛋练习册.html（支持 file:// 协议直接打开）。
 """
 import argparse
+import base64
 import hashlib
 import html as html_lib
 import json
@@ -330,6 +331,11 @@ def build_single_offline_html():
     out = re.sub(r"<!--PWA_HEAD_START-->.*?<!--PWA_HEAD_END-->\s*", "", html_tpl, flags=re.S)
     out = re.sub(r"<!--STYLE_TAG-->.*?<!--/STYLE_TAG-->", f"<style>\n{css_txt}\n</style>", out, flags=re.S)
     out = re.sub(r"<!--APP_SCRIPTS-->.*?<!--/APP_SCRIPTS-->", lambda _: f"<script>\n{full_js}\n</script>", out, flags=re.S)
+
+    token_webp = SRC_DIR / "icons" / "dealer-token.webp"
+    if token_webp.is_file():
+        b64_token = base64.b64encode(token_webp.read_bytes()).decode("ascii")
+        out = out.replace("./icons/dealer-token.webp", f"data:image/webp;base64,{b64_token}")
 
     SINGLE_OUT.write_text(out, encoding="utf-8")
     return len(out)
