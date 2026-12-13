@@ -10,7 +10,7 @@
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 <!--PWA_HEAD_END-->
-<title>掼蛋中残局快打桌</title>
+<title>掼蛋实战陪练牌桌</title>
 <!--STYLE_TAG-->
 <link rel="stylesheet" href="./styles/app.css">
 <link rel="stylesheet" href="./styles/table.css">
@@ -22,27 +22,36 @@
   <button type="button" class="btn btn-outline btn-sm" onclick="App.applySwUpdate()">立即刷新生效</button>
 </div>
 
-<!-- 首屏：零准备沉浸式横屏中残局牌桌 -->
+<!-- 首屏：午夜靛蓝 27 张实战陪练牌桌 -->
 <div id="table-shell">
   <header class="t-top-bar">
     <div class="t-bar-group">
-      <button type="button" class="t-pill gold" id="t-level-pill" title="点击换一副中残局" onclick="App.nextTableDeal()">打 8 · ♥8配</button>
-      <div class="t-mode-switch" role="tablist" aria-label="对局模式">
-        <button type="button" class="t-mode-btn active" id="t-mode-midgame" onclick="App.setTableMode('midgame')">随机中残局</button>
-        <button type="button" class="t-mode-btn" id="t-mode-classic" onclick="App.setTableMode('classic')">精选 20 关</button>
-      </div>
-      <select id="t-classic-select" class="t-select" style="display:none;" aria-label="切换精选残局关卡" onchange="App.selectTableClassicLevel(this.value)"></select>
+      <button type="button" class="t-pill gold" id="t-level-pill" title="点击换一局" onclick="App.nextTableDeal()">打 8 · ♥8配</button>
+      <select id="t-scenario-select" class="t-select" aria-label="选择牌局场景" onchange="App.setTableMode(this.value)">
+        <option value="random">标准随机（27 张）</option>
+        <option value="tribute">进还贡开局（27 张）</option>
+        <option value="wild">逢人配专场（27 张）</option>
+        <option value="assist">弱牌助攻（27 张）</option>
+        <option value="ace">打 A 冲关（27 张）</option>
+        <option value="classic">精选残局（20 关）</option>
+      </select>
+      <select id="t-classic-select" class="t-select gold" style="display:none;" aria-label="切换精选残局关卡" onchange="App.selectTableClassicLevel(this.value)"></select>
       <button type="button" class="t-pill" onclick="App.nextTableDeal()">换一局</button>
     </div>
 
-    <div class="t-counter-bar" aria-label="可开关记牌器">
-      <div class="t-counter-items" id="t-counter-items"></div>
-      <button type="button" class="t-counter-toggle" id="t-counter-toggle" onclick="App.toggleTableCounter()">隐藏</button>
+    <div class="t-counter-wrap">
+      <div class="t-counter-bar" aria-label="可开关两层记牌器">
+        <div class="t-counter-items" id="t-counter-items"></div>
+        <button type="button" class="t-counter-toggle" id="t-counter-expand" onclick="App.toggleTableCounterExpand()">全牌 ▾</button>
+        <button type="button" class="t-counter-toggle" id="t-counter-toggle" onclick="App.toggleTableCounter()">隐藏</button>
+      </div>
+      <div class="t-counter-drawer" id="t-counter-drawer" aria-label="全点数剩余张数"></div>
     </div>
 
     <div class="t-bar-group">
-      <button type="button" class="t-pill" id="t-speed-btn" onclick="App.toggleTableSpeed()">正常 0.6s</button>
-      <button type="button" class="t-pill" id="t-sound-btn" onclick="App.toggleSound()">音效开</button>
+      <button type="button" class="t-pill active" id="t-coach-btn" onclick="App.toggleTableCoach()">教练开</button>
+      <button type="button" class="t-pill" id="t-speed-btn" onclick="App.toggleTableSpeed()">0.6s</button>
+      <button type="button" class="t-pill" id="t-sound-btn" onclick="App.toggleSound()">音效</button>
       <button type="button" class="t-pill" id="t-undo-btn" onclick="App.undoTableTurn()">悔棋</button>
       <button type="button" class="t-pill" id="t-open-btn" onclick="App.toggleTableOpenHands()">明牌</button>
       <button type="button" class="t-pill" onclick="App.openToolkit()">☰ 训练箱</button>
@@ -50,17 +59,20 @@
   </header>
 
   <div class="t-portrait-tip visible" id="t-portrait-tip">
-    <span>横持手机可获得标准四家牌桌宽视野</span>
+    <span>横持手机可获得标准四家 27 张宽视野牌桌</span>
     <button type="button" onclick="document.getElementById('t-portrait-tip').classList.remove('visible')">知道了</button>
   </div>
 
+  <!-- 开局 1 行战略定位 / 进还贡 / 求解器拆组 -->
+  <div class="t-sub-strip" id="t-sub-strip"></div>
+
   <section class="t-arena" aria-label="四家牌桌">
     <div class="t-seat-top">
-      <div class="t-seat-badge partner" id="t-badge-2">
+      <div class="t-seat-badge partner" id="t-badge-2" title="点击查看对家已出牌记录" onclick="App.toggleInspectSeat(2)">
         <div class="t-avatar">友</div>
         <div class="t-seat-meta">
           <span class="t-seat-name">对家（队友）</span>
-          <span class="t-seat-cnt" id="t-cnt-2">余 10 张</span>
+          <span class="t-seat-cnt" id="t-cnt-2">27 张</span>
         </div>
       </div>
       <div class="t-open-strip" id="t-open-2" style="display:none;"></div>
@@ -68,11 +80,11 @@
     </div>
 
     <div class="t-seat-left">
-      <div class="t-seat-badge" id="t-badge-3">
+      <div class="t-seat-badge" id="t-badge-3" title="点击查看上家已出牌记录" onclick="App.toggleInspectSeat(3)">
         <div class="t-avatar">上</div>
         <div class="t-seat-meta">
           <span class="t-seat-name">上家</span>
-          <span class="t-seat-cnt" id="t-cnt-3">余 10 张</span>
+          <span class="t-seat-cnt" id="t-cnt-3">27 张</span>
         </div>
       </div>
       <div class="t-open-strip" id="t-open-3" style="display:none;"></div>
@@ -86,11 +98,11 @@
     </div>
 
     <div class="t-seat-right">
-      <div class="t-seat-badge" id="t-badge-1">
+      <div class="t-seat-badge" id="t-badge-1" title="点击查看下家已出牌记录" onclick="App.toggleInspectSeat(1)">
         <div class="t-avatar">下</div>
         <div class="t-seat-meta">
           <span class="t-seat-name">下家</span>
-          <span class="t-seat-cnt" id="t-cnt-1">余 10 张</span>
+          <span class="t-seat-cnt" id="t-cnt-1">27 张</span>
         </div>
       </div>
       <div class="t-open-strip" id="t-open-1" style="display:none;"></div>
@@ -116,12 +128,13 @@
   </section>
 </div>
 
-<!-- 局末结算浮层 -->
+<!-- 局末结算与失误手诊断浮层 -->
 <div id="table-result-modal" role="dialog" aria-modal="true" aria-labelledby="t-res-title">
   <div class="t-result-card">
     <div class="t-res-badge win" id="t-res-badge">本局胜利</div>
     <h2 class="t-res-title" id="t-res-title">我方率先冲线！</h2>
     <p class="t-res-desc" id="t-res-desc"></p>
+    <div id="t-blunder-zone"></div>
     <div class="t-res-actions">
       <button type="button" class="t-act-btn t-act-play" id="t-res-next" onclick="App.nextTableDeal()">再来一局</button>
       <button type="button" class="t-act-btn t-act-hint" id="t-res-replay" onclick="App.replayTableKeyTurn()">重打关键手</button>
@@ -130,7 +143,7 @@
   </div>
 </div>
 
-<!-- 训练箱覆盖层（完整保留原 5 大训练模块，平时隐藏） -->
+<!-- 训练箱覆盖层（完整保留原 5 大训练模块，支持失误复盘一键定位） -->
 <div id="toolkit-overlay" aria-label="训练箱工作台">
   <div id="app">
     <header class="topbar">

@@ -89,17 +89,25 @@ import {
   selectTableClassicLevel,
   nextTableDeal,
   toggleTableCounter,
+  toggleTableCounterExpand,
+  toggleTableCoach,
   toggleTableSpeed,
   toggleTableFireMode,
   toggleTableOpenHands,
+  toggleInspectSeat,
+  dismissTableStrategy,
+  toggleTableSolverGroups,
   clearTableSelection,
   toggleTableCard,
   toggleTableColumn,
+  confirmTableTribute,
   hintTableMove,
   playTableSelected,
   passTableTurn,
   undoTableTurn,
   replayTableKeyTurn,
+  replayTableSnapshot,
+  saveBlunderMotto,
   inspectTableOpenHands,
   renderTableView
 } from "./view-table.js";
@@ -211,18 +219,39 @@ const App = {
   selectTableClassicLevel: (i) => selectTableClassicLevel(i, ctx),
   nextTableDeal: () => nextTableDeal(ctx),
   toggleTableCounter: () => toggleTableCounter(ctx),
+  toggleTableCounterExpand: () => toggleTableCounterExpand(ctx),
+  toggleTableCoach: () => toggleTableCoach(ctx),
   toggleTableSpeed: () => toggleTableSpeed(ctx),
   toggleTableFireMode: () => toggleTableFireMode(ctx),
   toggleTableOpenHands: () => toggleTableOpenHands(ctx),
+  toggleInspectSeat: (s) => toggleInspectSeat(s, ctx),
+  dismissTableStrategy: () => dismissTableStrategy(ctx),
+  toggleTableSolverGroups: () => toggleTableSolverGroups(ctx),
   clearTableSelection: () => clearTableSelection(ctx),
   toggleTableCard: (i) => toggleTableCard(i, ctx),
   toggleTableColumn: (csv) => toggleTableColumn(csv, ctx),
+  confirmTableTribute: () => confirmTableTribute(ctx),
   hintTableMove: () => hintTableMove(ctx),
   playTableSelected: () => playTableSelected(ctx),
   passTableTurn: () => passTableTurn(ctx),
   undoTableTurn: () => undoTableTurn(ctx),
   replayTableKeyTurn: () => replayTableKeyTurn(ctx),
+  replayTableSnapshot: (idx) => replayTableSnapshot(idx, ctx),
+  saveBlunderMotto: (idx) => saveBlunderMotto(idx, ctx),
   inspectTableOpenHands: () => inspectTableOpenHands(ctx),
+  openToolkitForRef(kind, val) {
+    document.getElementById("table-result-modal")?.classList.remove("show");
+    if (kind === "guide") {
+      openToolkit("guide");
+      setActiveGuide(val, ctx);
+    } else if (kind === "endgameRef") {
+      openToolkit("ref");
+      setRefSub("endgame", ctx);
+      setEndgameN(Number(val), ctx);
+    } else {
+      openToolkit("ref");
+    }
+  },
 
   toggleSound() {
     appState.uiPrefs.soundOn = !appState.uiPrefs.soundOn;

@@ -30,9 +30,11 @@ export function createDefaultState() {
       lastQid: "1-1",
       soundOn: true,
       counterOpen: true,
-      fastSpeed: false,
+      counterExpanded: false,
+      coachOn: true,
       fireMode: true,
-      tableMode: "midgame"
+      fastSpeed: false,
+      tableMode: "random"
     }
   };
 }
@@ -206,10 +208,14 @@ export function sanitizeStateObject(parsed, fallbackBase = createDefaultState())
     if (typeof parsed.uiPrefs.lastQid === "string") next.uiPrefs.lastQid = parsed.uiPrefs.lastQid;
     if (typeof parsed.uiPrefs.soundOn === "boolean") next.uiPrefs.soundOn = parsed.uiPrefs.soundOn;
     if (typeof parsed.uiPrefs.counterOpen === "boolean") next.uiPrefs.counterOpen = parsed.uiPrefs.counterOpen;
+    if (typeof parsed.uiPrefs.counterExpanded === "boolean") next.uiPrefs.counterExpanded = parsed.uiPrefs.counterExpanded;
+    if (typeof parsed.uiPrefs.coachOn === "boolean") next.uiPrefs.coachOn = parsed.uiPrefs.coachOn;
     if (typeof parsed.uiPrefs.fastSpeed === "boolean") next.uiPrefs.fastSpeed = parsed.uiPrefs.fastSpeed;
     if (typeof parsed.uiPrefs.fireMode === "boolean") next.uiPrefs.fireMode = parsed.uiPrefs.fireMode;
-    if (parsed.uiPrefs.tableMode === "midgame" || parsed.uiPrefs.tableMode === "classic") {
+    if (["random", "tribute", "wild", "assist", "ace", "classic"].includes(parsed.uiPrefs.tableMode)) {
       next.uiPrefs.tableMode = parsed.uiPrefs.tableMode;
+    } else if (parsed.uiPrefs.tableMode === "midgame") {
+      next.uiPrefs.tableMode = "random";
     }
   }
   return next;

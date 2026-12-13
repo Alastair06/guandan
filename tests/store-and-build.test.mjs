@@ -40,17 +40,24 @@ test("Store migrates legacy workbook v4 and coach v2 and wipes all keys on clear
   assert.equal(mem.guandan_coach_v2, undefined);
 });
 
-test("Store persists and sanitizes table uiPrefs (counterOpen, fastSpeed, fireMode, tableMode)", () => {
+test("Store persists and sanitizes table uiPrefs (counterExpanded, coachOn, scenario modes, legacy migration)", () => {
   const imp = importBackupJson(JSON.stringify({
     uiPrefs: {
       counterOpen: false,
+      counterExpanded: true,
+      coachOn: false,
       fastSpeed: true,
       fireMode: false,
-      tableMode: "classic"
+      tableMode: "assist"
     }
   }));
   assert.equal(imp.uiPrefs.counterOpen, false);
+  assert.equal(imp.uiPrefs.counterExpanded, true);
+  assert.equal(imp.uiPrefs.coachOn, false);
   assert.equal(imp.uiPrefs.fastSpeed, true);
   assert.equal(imp.uiPrefs.fireMode, false);
-  assert.equal(imp.uiPrefs.tableMode, "classic");
+  assert.equal(imp.uiPrefs.tableMode, "assist");
+
+  const migrated = importBackupJson(JSON.stringify({ uiPrefs: { tableMode: "midgame" } }));
+  assert.equal(migrated.uiPrefs.tableMode, "random");
 });

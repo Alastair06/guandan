@@ -1,5 +1,5 @@
 /* ============================================================================
- * SPEC-008：沉浸式横屏中残局牌桌样式（午夜靛蓝竞技牌桌主题）
+ * SPEC-009：午夜靛蓝 27 张实战陪练牌桌样式（零绿色、支持 15 档记牌展开、开局定位标尺、进还贡条及局末复盘）
  * ============================================================================ */
 
 html, body {
@@ -26,11 +26,11 @@ html, body {
   --t-gold-bright: #F7D174;
   --t-text: #F4F7FC;
   --t-dim: #A6BCD8;
-  --tcard-w: 58px;
-  --tcard-h: 82px;
-  --tcard-overlap: -54px;
-  --tmini-w: 40px;
-  --tmini-h: 56px;
+  --tcard-w: 54px;
+  --tcard-h: 78px;
+  --tcard-overlap: -52px;
+  --tmini-w: 38px;
+  --tmini-h: 54px;
 
   position: relative;
   width: 100%;
@@ -69,9 +69,9 @@ html, body {
 
 .t-top-bar {
   position: relative;
-  z-index: 30;
+  z-index: 35;
   height: 48px;
-  padding: 6px 14px;
+  padding: 6px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -83,6 +83,7 @@ html, body {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
 .t-pill {
@@ -92,11 +93,11 @@ html, body {
   border: 1px solid var(--t-glass-border);
   background: var(--t-glass-dark);
   color: var(--t-text);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   cursor: pointer;
   white-space: nowrap;
   backdrop-filter: blur(8px);
@@ -111,60 +112,46 @@ html, body {
 
 .t-select {
   height: 34px;
-  max-width: 196px;
+  max-width: 175px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid rgba(232, 184, 75, 0.45);
+  border: 1px solid rgba(168, 199, 245, 0.34);
   background: rgba(9, 19, 36, 0.9);
+  color: var(--t-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.t-select.gold {
+  border-color: rgba(232, 184, 75, 0.45);
   color: var(--t-gold-bright);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
-.t-mode-switch {
+/* 可开关两层记牌器 */
+.t-counter-wrap {
+  position: relative;
   display: inline-flex;
-  background: var(--t-glass-dark);
-  border: 1px solid var(--t-glass-border);
-  border-radius: 999px;
-  padding: 2px;
-  backdrop-filter: blur(8px);
-}
-.t-mode-btn {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: var(--t-dim);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s;
-  white-space: nowrap;
-}
-.t-mode-btn.active {
-  background: var(--t-gold);
-  color: #1A1405;
+  flex-direction: column;
+  align-items: center;
+  z-index: 38;
 }
 
-/* 可开关顶部记牌器 */
 .t-counter-bar {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   height: 34px;
-  padding: 0 10px 0 12px;
+  padding: 0 8px 0 12px;
   border-radius: 999px;
   border: 1px solid var(--t-glass-border);
-  background: rgba(8, 16, 30, 0.84);
+  background: rgba(8, 16, 30, 0.86);
   backdrop-filter: blur(8px);
   font-size: 13px;
 }
 .t-counter-items {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 .tc-item {
   display: inline-flex;
@@ -172,6 +159,7 @@ html, body {
   gap: 3px;
   color: var(--t-dim);
   font-weight: 500;
+  white-space: nowrap;
 }
 .tc-item strong {
   color: #FFFFFF;
@@ -182,19 +170,63 @@ html, body {
 }
 .tc-item.hot strong { color: var(--t-gold-bright); }
 .tc-item.zero strong { color: rgba(166, 188, 216, 0.42); }
+.tc-miss {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(240, 82, 82, 0.22);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #FECACA;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .t-counter-toggle {
   border: none;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.11);
   color: var(--t-text);
   border-radius: 999px;
   height: 24px;
-  padding: 0 9px;
-  font-size: 13px;
+  padding: 0 8px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
-.t-counter-toggle:hover { background: rgba(255, 255, 255, 0.18); }
+.t-counter-toggle:hover { background: rgba(255, 255, 255, 0.2); }
+
+/* 展开的全点数 2~A 记牌格 */
+.t-counter-drawer {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  grid-template-columns: repeat(15, minmax(30px, 1fr));
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(7, 15, 28, 0.94);
+  border: 1px solid rgba(168, 199, 245, 0.3);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+  z-index: 50;
+}
+.t-counter-drawer.show { display: grid; }
+.tc-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  min-width: 28px;
+}
+.tc-cell.is-lv { background: rgba(232, 184, 75, 0.18); border: 1px solid rgba(232, 184, 75, 0.45); }
+.tc-cell.is-zero { opacity: 0.36; }
+.tc-cell .rk { font-size: 12px; font-weight: 700; color: var(--t-dim); line-height: 1.2; }
+.tc-cell.is-lv .rk { color: var(--t-gold-bright); }
+.tc-cell .ct { font-size: 14px; font-weight: 800; color: #FFFFFF; line-height: 1.2; }
 
 /* 竖屏轻提示条 */
 .t-portrait-tip {
@@ -224,6 +256,95 @@ html, body {
   .t-portrait-tip.visible { display: flex; }
 }
 
+/* 开局 1 行战略定位 / 进还贡 / 求解器拆组浮条 */
+.t-sub-strip {
+  position: relative;
+  z-index: 26;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  margin-bottom: 2px;
+  flex-shrink: 0;
+}
+
+.t-strategy-bar {
+  max-width: min(860px, 94vw);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(9, 19, 36, 0.8);
+  border: 1px solid rgba(168, 199, 245, 0.25);
+  color: #E2EEFF;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.t-strategy-bar.tribute {
+  border-color: rgba(232, 184, 75, 0.65);
+  background: rgba(30, 41, 66, 0.92);
+  color: #FEF3C7;
+}
+.t-mini-btn {
+  border: 1px solid rgba(232, 184, 75, 0.48);
+  background: rgba(232, 184, 75, 0.18);
+  color: var(--t-gold-bright);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.t-mini-btn.primary {
+  background: var(--t-gold);
+  color: #1A1405;
+  border-color: #FDE68A;
+}
+.t-mini-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.t-mini-close {
+  border: none;
+  background: transparent;
+  color: var(--t-dim);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.t-solver-pop {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(680px, 92vw);
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(8, 16, 30, 0.95);
+  border: 1px solid rgba(232, 184, 75, 0.45);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  display: none;
+  z-index: 48;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.t-solver-pop.show { display: block; }
+.t-solver-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.t-solver-chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(168, 199, 245, 0.22);
+  color: #E2EEFF;
+  font-size: 12px;
+  font-weight: 600;
+}
+.t-solver-chip.fire {
+  background: rgba(232, 184, 75, 0.16);
+  border-color: rgba(232, 184, 75, 0.5);
+  color: var(--t-gold-bright);
+}
+
 /* 中央四家棋牌舞台 */
 .t-arena {
   position: relative;
@@ -232,7 +353,7 @@ html, body {
   display: grid;
   grid-template-columns: 168px minmax(0, 1fr) 168px;
   grid-template-rows: auto 1fr auto;
-  padding: 4px 16px;
+  padding: 2px 16px;
   gap: 4px;
 }
 .t-seat-top {
@@ -241,7 +362,7 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 .t-seat-left {
   grid-column: 1;
@@ -250,7 +371,7 @@ html, body {
   flex-direction: column;
   justify-content: center;
   align-items: flex-start;
-  gap: 8px;
+  gap: 7px;
 }
 .t-seat-right {
   grid-column: 3;
@@ -259,7 +380,7 @@ html, body {
   flex-direction: column;
   justify-content: center;
   align-items: flex-end;
-  gap: 8px;
+  gap: 7px;
 }
 .t-center {
   grid-column: 2;
@@ -268,7 +389,7 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   position: relative;
   min-height: 0;
 }
@@ -278,7 +399,7 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding-bottom: 4px;
 }
 
@@ -286,21 +407,23 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 5px 11px;
   border-radius: 14px;
   background: var(--t-glass-dark);
   border: 1.5px solid rgba(168, 199, 245, 0.2);
   backdrop-filter: blur(6px);
+  cursor: pointer;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
+.t-seat-badge:hover { border-color: rgba(168, 199, 245, 0.45); }
 .t-seat-badge.partner { border-color: rgba(96, 165, 250, 0.55); }
 .t-seat-badge.active-turn {
   border-color: var(--t-gold-bright);
   box-shadow: 0 0 0 3px rgba(232, 184, 75, 0.25), 0 6px 16px rgba(0, 0, 0, 0.36);
 }
 .t-avatar {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -314,19 +437,19 @@ html, body {
   background: rgba(59, 130, 246, 0.3);
   color: #BFDBFE;
 }
-.t-seat-meta { display: flex; flex-direction: column; line-height: 1.22; }
+.t-seat-meta { display: flex; flex-direction: column; line-height: 1.2; text-align: left; }
 .t-seat-name { font-size: 14px; font-weight: 700; color: var(--t-text); }
 .t-seat-cnt { font-size: 13px; font-weight: 600; color: var(--t-dim); }
 .t-seat-cnt.danger { color: #FCA5A5; font-weight: 800; }
 .t-seat-cnt.done { color: var(--t-gold-bright); font-weight: 800; }
 
 .t-open-strip {
-  max-width: 162px;
+  max-width: 164px;
   padding: 5px 8px;
   border-radius: 8px;
-  background: rgba(8, 16, 30, 0.88);
-  border: 1px solid rgba(168, 199, 245, 0.18);
-  font-size: 13px;
+  background: rgba(8, 16, 30, 0.9);
+  border: 1px solid rgba(168, 199, 245, 0.2);
+  font-size: 12px;
   line-height: 1.45;
   color: #DCE7F7;
   word-break: break-word;
@@ -338,7 +461,7 @@ html, body {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  min-height: 62px;
+  min-height: 58px;
   justify-content: center;
 }
 .t-seat-left .t-play-cluster { align-items: flex-start; }
@@ -435,17 +558,22 @@ html, body {
 .t-goal-chip.show { display: inline-block; }
 
 .t-whisper {
-  max-width: min(580px, 86vw);
-  padding: 6px 14px;
+  max-width: min(640px, 88vw);
+  padding: 5px 14px;
   border-radius: 999px;
   background: rgba(9, 19, 36, 0.9);
   border: 1px solid rgba(232, 184, 75, 0.55);
   color: #FEF3C7;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   text-align: center;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
   display: none;
+}
+.t-whisper.warn {
+  border-color: rgba(248, 113, 113, 0.72);
+  background: rgba(68, 18, 28, 0.9);
+  color: #FEE2E2;
 }
 .t-whisper.show { display: inline-flex; align-items: center; gap: 6px; }
 
@@ -457,12 +585,12 @@ html, body {
 }
 
 .t-act-btn {
-  height: 44px;
-  min-width: 96px;
-  padding: 0 20px;
+  height: 42px;
+  min-width: 94px;
+  padding: 0 18px;
   border-radius: 999px;
   border: 1.5px solid transparent;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
@@ -476,7 +604,7 @@ html, body {
 .t-act-pass { background: rgba(15, 23, 42, 0.68); border-color: rgba(168, 199, 245, 0.28); color: var(--t-text); }
 .t-act-hint { background: rgba(37, 99, 235, 0.8); border-color: rgba(147, 197, 253, 0.6); color: #EFF6FF; }
 .t-act-play {
-  min-width: 126px;
+  min-width: 124px;
   background: linear-gradient(180deg, #F5CA5C 0%, #D99B26 100%);
   border-color: #FDE68A;
   color: #1F1402;
@@ -489,30 +617,31 @@ html, body {
   box-shadow: none;
 }
 
-/* 底部 1A 同点数竖列手牌区 */
+/* 底部 1A 同点数竖列手牌区（支持 27 张 10~14 列紧凑同屏） */
 .t-hand-dock {
   position: relative;
   z-index: 20;
   flex-shrink: 0;
-  padding: 8px 14px 12px;
-  background: linear-gradient(180deg, rgba(11, 22, 40, 0) 0%, rgba(8, 16, 30, 0.68) 40%, rgba(7, 14, 26, 0.92) 100%);
+  padding: 6px 12px 10px;
+  background: linear-gradient(180deg, rgba(11, 22, 40, 0) 0%, rgba(8, 16, 30, 0.7) 40%, rgba(7, 14, 26, 0.94) 100%);
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .t-cols-wrap {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: visible;
-  padding: 14px 6px 2px;
+  padding: 14px 4px 2px;
   scrollbar-width: none;
 }
+.t-cols-wrap.dense { gap: 4px; }
 .t-cols-wrap::-webkit-scrollbar { display: none; }
 
 .t-rank-col {
@@ -530,14 +659,14 @@ html, body {
 }
 
 .t-col-badge {
-  margin-bottom: 5px;
-  padding: 2px 7px;
+  margin-bottom: 4px;
+  padding: 2px 6px;
   border-radius: 999px;
   border: none;
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
-  line-height: 1.25;
+  line-height: 1.2;
   white-space: nowrap;
 }
 .t-col-badge:active { transform: scale(0.92); }
@@ -558,19 +687,20 @@ html, body {
   background: linear-gradient(180deg, #FFFFFF 0%, #F5F7FA 100%);
   border: 1.5px solid rgba(15, 23, 42, 0.24);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
-  padding: 4px 6px;
+  padding: 3px 5px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   color: #151B24;
   cursor: pointer;
   touch-action: none;
-  transition: transform 0.13s ease, box-shadow 0.13s ease, border-color 0.13s ease;
+  transition: transform 0.13s ease, box-shadow 0.13s ease, border-color 0.13s ease, opacity 0.13s ease;
 }
 .t-col-cards .tcard + .tcard { margin-top: var(--tcard-overlap); }
 .tcard.red { color: #C92A2A; }
 .tcard.wild { background: linear-gradient(180deg, #FFFDF4 0%, #FCEAC0 100%); border-color: #D99B26; }
 .tcard.level-nonwild { background: linear-gradient(180deg, #FFFFFF 0%, #EAF3FF 100%); border-color: #7AA7DC; }
+.tcard.disabled { opacity: 0.34; cursor: not-allowed; }
 .tcard.selected {
   transform: translateY(-12px);
   border-color: #F5B841;
@@ -578,45 +708,46 @@ html, body {
   z-index: 12;
 }
 .tcard-head { display: flex; align-items: center; justify-content: space-between; line-height: 1; }
-.tcard-rs { display: inline-flex; align-items: center; gap: 2px; font-size: 16px; font-weight: 800; letter-spacing: -0.5px; }
-.tcard-rs .suit-sm { font-size: 15px; }
-.tcard-tag { font-size: 12px; font-weight: 800; padding: 1px 4px; border-radius: 4px; line-height: 1.1; }
+.tcard-rs { display: inline-flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 800; letter-spacing: -0.5px; }
+.tcard-rs .suit-sm { font-size: 14px; }
+.tcard-tag { font-size: 12px; font-weight: 800; padding: 1px 3px; border-radius: 4px; line-height: 1.05; }
 .tcard-tag.wild-tag { background: #D97706; color: #FFFFFF; }
 .tcard-tag.lv-tag { background: #1D4ED8; color: #FFFFFF; }
-.tcard-center { font-size: 26px; line-height: 1; text-align: center; opacity: 0.9; padding-bottom: 4px; }
-.tcard.joker .tcard-rs { font-size: 14px; }
-.tcard.joker .tcard-center { font-size: 18px; font-weight: 800; letter-spacing: 1px; }
+.tcard-center { font-size: 23px; line-height: 1; text-align: center; opacity: 0.9; padding-bottom: 3px; }
+.tcard.joker .tcard-rs { font-size: 13px; }
+.tcard.joker .tcard-center { font-size: 16px; font-weight: 800; letter-spacing: 0.5px; }
 
 .t-sort-fab {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
+  position: static;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex-shrink: 0;
 }
 
-/* 局末结算浮层 */
+/* 局末结算与失误复盘弹窗 */
 #table-result-modal {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(6, 12, 24, 0.72);
+  background: rgba(6, 12, 24, 0.76);
   backdrop-filter: blur(5px);
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 14px;
 }
 #table-result-modal.show { display: flex; }
 
 .t-result-card {
-  width: min(470px, 92vw);
+  width: min(560px, 94vw);
+  max-height: 90dvh;
+  overflow-y: auto;
   border-radius: 22px;
   background: linear-gradient(180deg, #1B3358 0%, #0D1B32 100%);
   border: 1.5px solid rgba(232, 184, 75, 0.55);
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.58);
-  padding: 22px 24px;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.6);
+  padding: 20px 22px;
   text-align: center;
   color: var(--t-text);
 }
@@ -624,17 +755,57 @@ html, body {
   display: inline-block;
   padding: 4px 14px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 800;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 .t-res-badge.win { background: rgba(232, 184, 75, 0.2); color: #FDE68A; border: 1px solid rgba(232, 184, 75, 0.55); }
 .t-res-badge.lose { background: rgba(240, 82, 82, 0.2); color: #FCA5A5; border: 1px solid rgba(240, 82, 82, 0.5); }
-.t-res-title { margin: 0 0 8px; font-size: 24px; font-weight: 800; color: var(--t-gold-bright); }
-.t-res-desc { margin: 0 0 18px; font-size: 15px; line-height: 1.55; color: #DCE7F7; }
+.t-res-title { margin: 0 0 6px; font-size: 22px; font-weight: 800; color: var(--t-gold-bright); }
+.t-res-desc { margin: 0 0 14px; font-size: 14px; line-height: 1.55; color: #DCE7F7; }
+
+.t-blunder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+.t-blunder-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(8, 16, 30, 0.72);
+  border: 1px solid rgba(232, 184, 75, 0.35);
+}
+.t-blunder-card h4 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--t-gold-bright);
+}
+.t-blunder-card p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #E2EEFF;
+}
+.t-blunder-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.t-blunder-ok {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(37, 99, 235, 0.22);
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  color: #DBEAFE;
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+
 .t-res-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
-/* 原 5 大训练模块全屏训练箱覆盖层（平时隐藏，点击右上角 ☰ 展开） */
+/* 原 5 大训练模块全屏训练箱覆盖层 */
 #toolkit-overlay {
   position: fixed;
   inset: 0;
@@ -663,42 +834,44 @@ html, body {
 }
 .back-table-btn:hover { background: #1F3D6B; }
 
-/* 手机横屏紧凑适配 */
+/* 手机横屏紧凑适配（高 <= 480px，如 844x390 下可容纳 27 张 12~14 列） */
 @media (max-height: 480px) {
   #table-shell {
-    --tcard-w: 48px;
-    --tcard-h: 66px;
-    --tcard-overlap: -44px;
+    --tcard-w: 44px;
+    --tcard-h: 62px;
+    --tcard-overlap: -41px;
     --tmini-w: 32px;
     --tmini-h: 44px;
   }
-  .t-top-bar { height: 40px; padding: 4px 10px; }
-  .t-pill, .t-counter-bar, .t-select { height: 30px; font-size: 13px; padding: 0 9px; }
-  .t-mode-btn { height: 24px; padding: 0 8px; font-size: 12px; }
-  .t-arena { grid-template-columns: 142px minmax(0, 1fr) 142px; padding: 2px 10px; }
-  .t-seat-badge { padding: 4px 9px; gap: 6px; }
-  .t-avatar { width: 24px; height: 24px; font-size: 12px; }
+  .t-top-bar { height: 38px; padding: 3px 10px; }
+  .t-pill, .t-counter-bar, .t-select { height: 28px; font-size: 12px; padding: 0 8px; }
+  .t-strategy-bar { font-size: 12px; padding: 3px 10px; }
+  .t-arena { grid-template-columns: 138px minmax(0, 1fr) 138px; padding: 1px 10px; }
+  .t-seat-badge { padding: 3px 8px; gap: 6px; }
+  .t-avatar { width: 22px; height: 22px; font-size: 12px; }
   .t-seat-name { font-size: 13px; }
   .t-seat-cnt { font-size: 12px; }
-  .t-play-cluster { min-height: 48px; }
+  .t-play-cluster { min-height: 44px; }
   .t-mini-card .tm-top { font-size: 12px; }
   .t-mini-card .tm-mid { font-size: 14px; }
-  .t-act-btn { height: 36px; min-width: 82px; padding: 0 14px; font-size: 14px; }
-  .t-act-play { min-width: 106px; }
-  .t-hand-dock { padding: 2px 10px 6px; }
-  .t-cols-wrap { gap: 5px; padding: 10px 4px 0; }
-  .tcard-rs { font-size: 14px; }
-  .tcard-rs .suit-sm { font-size: 13px; }
-  .tcard-center { font-size: 20px; padding-bottom: 2px; }
-  .t-col-badge { font-size: 12px; margin-bottom: 3px; }
-  .t-whisper, .t-goal-chip { font-size: 13px; padding: 4px 12px; }
-  .t-sort-fab { right: 8px; bottom: 8px; }
+  .t-act-btn { height: 34px; min-width: 78px; padding: 0 14px; font-size: 14px; }
+  .t-act-play { min-width: 102px; }
+  .t-hand-dock { padding: 2px 8px 4px; }
+  .t-cols-wrap { gap: 4px; padding: 10px 2px 0; }
+  .t-cols-wrap.dense { gap: 3px; }
+  .tcard-rs { font-size: 13px; }
+  .tcard-rs .suit-sm { font-size: 12px; }
+  .tcard-center { font-size: 18px; padding-bottom: 1px; }
+  .t-col-badge { font-size: 12px; margin-bottom: 2px; padding: 1px 5px; }
+  .t-whisper, .t-goal-chip { font-size: 12px; padding: 3px 10px; }
+  .t-counter-drawer { grid-template-columns: repeat(8, minmax(30px, 1fr)); }
 }
 
 @media (max-width: 640px) and (orientation: portrait) {
   .t-top-bar { flex-wrap: wrap; height: auto; gap: 6px; padding: 6px 10px; }
-  .t-arena { grid-template-columns: 116px minmax(0, 1fr) 116px; padding: 4px 8px; }
+  .t-arena { grid-template-columns: 112px minmax(0, 1fr) 112px; padding: 4px 8px; }
   .t-counter-items { gap: 6px; }
-  .t-sort-fab { position: static; flex-direction: row; }
+  .t-counter-drawer { grid-template-columns: repeat(5, minmax(34px, 1fr)); }
+  .t-sort-fab { flex-direction: row; }
   .t-hand-dock { flex-direction: column; align-items: center; gap: 6px; }
 }

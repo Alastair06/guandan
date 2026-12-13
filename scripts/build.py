@@ -48,6 +48,8 @@ BUNDLE_JS_ORDER = [
     "engine/tribute.js",
     "engine/endgame-ai.js",
     "engine/midgame-gen.js",
+    "engine/scenario-dealer.js",
+    "engine/coach-reviewer.js",
     "engine/memory-drill.js",
     "app/utils.js",
     "app/store.js",

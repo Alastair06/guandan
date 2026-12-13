@@ -272,7 +272,47 @@ export function stepNextTurn(hands, actorSeat, nextLastPlay) {
   return { turn: -1, lastPlay: null };
 }
 
-/** 增强单步启发式（牌数较多或搜索预算耗尽时兜底）。 */
+/** 统计手牌中的天然炸弹点位与逢人配数量，避免开中局盲目拆炸或单出百搭。 */
+function inspectAiStructure(hand, levelRank) {
+  const powCnt = {};
+  let wildCount = 0;
+  for (const t of hand) {
+    const o = parseCard(t, levelRank);
+    if (o.isWild) wildCount++;
+    else powCnt[o.power] = (powCnt[o.power] || 0) + 1;
+  }
+  const bombPowers = new Set();
+  for (const [pStr, c] of Object.entries(powCnt)) {
+    const p = Number(pStr);
+    if (c >= 4 && p < 16) bombPowers.add(p);
+  }
+  return { bombPowers, wildCount };
+}
+
+function scoreNormalAiMove(move, hand, structure, levelRank, isLead) {
+  const objs = move.tokens.map(t => parseCard(t, levelRank));
+  const breaksBomb = objs.some(o => !o.isWild && structure.bombPowers.has(o.power));
+  const usesWild = objs.some(o => o.isWild);
+  const wasteWildSmall = usesWild && move.tokens.length <= 2 && hand.length > 4;
+  const wasteWildNormal = usesWild && hand.length > 8;
+
+  let penalty = 0;
+  if (breaksBomb) penalty += 100;
+  if (wasteWildSmall) penalty += 120;
+  else if (wasteWildNormal) penalty += 35;
+
+  if (isLead) {
+    // 领出时优先走顺子/木板/钢板/三带二等成组牌型，其次低中对或低单
+    const lenBonus = move.tokens.length >= 5 ? -24 : (move.tokens.length === 3 ? -12 : (move.tokens.length === 2 ? -6 : 0));
+    const earlyHighPenalty = (hand.length > 10 && move.combo.power >= 15) ? 28 : 0;
+    return penalty + lenBonus + earlyHighPenalty + move.combo.power * 0.9;
+  }
+  // 跟牌时优先保炸保配、用最低可压牌接手
+  const followHighPenalty = (hand.length > 10 && move.combo.power >= 16) ? 18 : 0;
+  return penalty + followHighPenalty + move.combo.power;
+}
+
+/** 增强 27 张开中局与残局启发式（牌数 > 28 或搜索预算耗尽时执行）。 */
 export function heuristicAiMove(seat, game, moves) {
   const hand = game.hands[seat];
   const prev = game.lastPlay ? game.lastPlay.combo : null;
@@ -282,32 +322,48 @@ export function heuristicAiMove(seat, game, moves) {
 
   const isPartnerLead = game.lastPlay && isSameTeam(seat, game.lastPlay.seat);
   if (isPartnerLead) {
-    if (game.hands[game.lastPlay.seat].length <= 2) return null;
-    if (prev && prev.power >= 12) return null;
+    if (game.hands[game.lastPlay.seat].length <= 4) return null;
+    if (prev && (prev.tier > 0 || prev.power >= 11)) return null;
   }
 
+  const structure = inspectAiStructure(hand, game.levelRank);
   const normals = moves.filter(m => m.combo.tier === 0);
   const bombs = moves.filter(m => m.combo.tier > 0);
 
   if (!prev) {
-    normals.sort((a, b) => (b.tokens.length - a.tokens.length) || (a.combo.power - b.combo.power));
-    return normals[0] || bombs[0];
+    if (normals.length > 0) {
+      normals.sort((a, b) => scoreNormalAiMove(a, hand, structure, game.levelRank, true) - scoreNormalAiMove(b, hand, structure, game.levelRank, true));
+      return normals[0];
+    }
+    bombs.sort((a, b) => (a.combo.tier - b.combo.tier) || (a.combo.power - b.combo.power));
+    return bombs[0] || null;
   }
 
   if (normals.length > 0) {
     const nextSeat = (seat + 1) % 4;
-    // 若下家是对手且报 1 张，跟单时优先顶大单
+    // 若下家是对手且报 1 张，跟单时优先顶大单截断（避免拆炸）
     if (!isSameTeam(seat, nextSeat) && game.hands[nextSeat].length === 1 && prev.type === "single") {
-      normals.sort((a, b) => b.combo.power - a.combo.power);
-      return normals[0];
+      const safeHigh = normals.filter(m => !m.tokens.some(t => structure.bombPowers.has(parseCard(t, game.levelRank).power)));
+      const pool = safeHigh.length ? safeHigh : normals;
+      pool.sort((a, b) => b.combo.power - a.combo.power);
+      return pool[0];
     }
-    normals.sort((a, b) => a.combo.power - b.combo.power);
+    // 对手报 5 或 6 且出单/对想偷跑时，不吝啬中高正常牌压制
+    normals.sort((a, b) => scoreNormalAiMove(a, hand, structure, game.levelRank, false) - scoreNormalAiMove(b, hand, structure, game.levelRank, false));
+    // 若对家领牌且我方只剩拆炸或浪费逢人配才能接，宁可过牌让路
+    if (isPartnerLead) {
+      const topScore = scoreNormalAiMove(normals[0], hand, structure, game.levelRank, false);
+      if (topScore >= 90) return null;
+    }
     return normals[0];
   }
 
   if (bombs.length > 0) {
     const threatSeat = game.lastPlay.seat;
-    if (!isSameTeam(seat, threatSeat) && game.hands[threatSeat].length <= 6) {
+    const oppCards = game.hands[threatSeat].length;
+    const isOpp = !isSameTeam(seat, threatSeat);
+    const shouldBombLong = isOpp && ["straight", "tube", "plate"].includes(prev.type) && oppCards <= 11 && (bombs.length >= 2 || prev.power >= 10);
+    if (isOpp && (oppCards <= 6 || shouldBombLong || (prev.tier > 0 && oppCards <= 9 && hand.length <= 10))) {
       bombs.sort((a, b) => (a.combo.tier - b.combo.tier) || (a.combo.power - b.combo.power));
       return bombs[0];
     }

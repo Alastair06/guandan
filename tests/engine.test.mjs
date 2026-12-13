@@ -9,8 +9,10 @@ import {
   inferTributeMessage,
   diagnoseTributeReturn
 } from "../engine/tribute.js";
-import { generateMoves, chooseAiMove } from "../engine/endgame-ai.js";
+import { generateMoves, chooseAiMove, heuristicAiMove } from "../engine/endgame-ai.js";
 import { generateMidgameDeal, buildVerticalColumns } from "../engine/midgame-gen.js";
+import { generateScenarioDeal } from "../engine/scenario-dealer.js";
+import { buildOpeningStrategy, buildLiveReportTip, reviewPlayedGame } from "../engine/coach-reviewer.js";
 import { generateMemoryDrill } from "../engine/memory-drill.js";
 
 test("108-card deck structure and card power vs base order", () => {
@@ -201,4 +203,87 @@ test("1A vertical columns isolate straight flush and bombs cleanly without dropp
   const colsPure = buildVerticalColumns(hand, 2, false);
   const pureIdxs = colsPure.flatMap(c => c.items.map(x => x.idx)).sort((a, b) => a - b);
   assert.deepEqual(pureIdxs, hand.map((_, i) => i));
+});
+
+test("Five 27-card scenarios conserve 108 cards and enforce role/wild/tribute constraints", () => {
+  for (const mode of ["random", "tribute", "wild", "assist", "ace"]) {
+    const deal = generateScenarioDeal(mode, mode === "ace" ? 14 : 8);
+    assert.equal(deal.hands.flat().length, 108, `${mode} must conserve 108 cards`);
+    if (mode === "tribute") {
+      assert.equal(deal.tributePending, true);
+      assert.equal(deal.hands[0].length, 28);
+      assert.equal(deal.hands[1].length, 26);
+    } else {
+      assert.equal(deal.tributePending, false);
+      assert.equal(deal.hands[0].length, 27);
+    }
+    if (mode === "wild") {
+      assert.ok(deal.hands[0].includes("♥8"), "wild scenario must guarantee at least 1 heart wild");
+    }
+    if (mode === "ace") {
+      assert.equal(deal.levelRank, 14);
+      assert.equal(deal.winType, "team_double");
+    }
+  }
+});
+
+test("Coach reviewer generates strategy summary, live warnings, and detects high-frequency blunders", () => {
+  const deal = generateScenarioDeal("wild", 8);
+  const strat = buildOpeningStrategy(deal.hands[0], 8);
+  assert.ok(strat.line.includes("手"));
+
+  const warn = buildLiveReportTip(
+    [["♠A"], ["♣9", "♦9", "♠9", "♥9", "♣3"], ["大王"], ["♠2"]],
+    0,
+    [{ n: 5, play: "五打二", ban: "禁放顺子" }]
+  );
+  assert.equal(warn.n, 5);
+
+  const blunders = reviewPlayedGame([
+    {
+      round: 1,
+      snapIdx: 0,
+      handBefore: ["♥8", "♠K", "♣9", "♦7", "♣5", "♦3"],
+      handsBefore: [[], ["♣3"], ["♦A", "♠A"], ["♣4"]],
+      lastPlayBefore: null,
+      chosenTokens: ["♥8"],
+      chosenCombo: { type: "single", tier: 0, power: 15, label: "单张" },
+      passed: false
+    },
+    {
+      round: 4,
+      snapIdx: 3,
+      handBefore: ["大王", "♠A", "♦7"],
+      handsBefore: [[], ["小王", "♣4"], ["♦2"], ["♣5"]],
+      lastPlayBefore: null,
+      chosenTokens: ["大王"],
+      chosenCombo: { type: "single", tier: 0, power: 17, label: "单张" },
+      passed: false
+    }
+  ], 8, false);
+  assert.equal(blunders.length, 2);
+  assert.ok(blunders.some(b => b.kind === "wild_waste"));
+  assert.ok(blunders.some(b => b.kind === "miss_second_max"));
+});
+
+test("27-card opening heuristic avoids breaking natural 4-bomb on simple single follow", () => {
+  const bigHand = [
+    "♠K", "♥K", "♣K", "♦K", "♠A", "♣9", "♦9", "♠7", "♥7", "♣6",
+    "♦6", "♠5", "♣5", "♦4", "♣4", "♠3", "♥3", "♣2", "♦2", "♠10",
+    "♣10", "♦J", "♣J", "♠Q", "♦Q", "♥Q", "♠2", "♣8", "♦8"
+  ].slice(0, 27);
+  const moves = generateMoves(bigHand, { type: "single", tier: 0, power: 12, label: "单张" }, 5);
+  const picked = heuristicAiMove(1, {
+    hands: [bigHand, bigHand, ["大王", "♠3", "♥3", "♦4", "♣4"], ["♣3", "♦3"]],
+    lastPlay: { seat: 0, combo: { type: "single", tier: 0, power: 12 } },
+    levelRank: 5
+  }, moves);
+  assert.ok(picked && picked.combo.tier === 0 && picked.tokens[0] === "♠A", "AI should beat Q with A instead of breaking K-bomb");
+
+  const blockOne = heuristicAiMove(1, {
+    hands: [bigHand, bigHand, ["大王"], ["♣3", "♦3"]],
+    lastPlay: { seat: 0, combo: { type: "single", tier: 0, power: 12 } },
+    levelRank: 5
+  }, moves);
+  assert.ok(blockOne && blockOne.combo.tier === 0 && blockOne.tokens[0] === "♠5", "AI should top with level card 5 without breaking K-bomb when next opponent has 1 card");
 });
